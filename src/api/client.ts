@@ -1,0 +1,101 @@
+import type {
+  ApiErrorResponse,
+  HealthResponse,
+  MethodDetailResponse,
+  MethodSearchResponse,
+  ProjectLoadResponse,
+  ProjectStatusResponse,
+} from '../types/api';
+
+const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...init,
+      headers: {
+        'Content-Type': 'application/json',
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'Falha de rede';
+    throw new ApiError(0, 'NETWORK_ERROR', `Não foi possível conectar ao methodmesh-api (${detail})`);
+  }
+
+  if (!response.ok) {
+    let errorBody: Partial<ApiErrorResponse> | null = null;
+    try {
+      errorBody = (await response.json()) as Partial<ApiErrorResponse>;
+    } catch {
+      // Ignore non-JSON error responses
+    }
+    throw new ApiError(
+      response.status,
+      errorBody?.error ?? `HTTP_${response.status}`,
+      errorBody?.message ?? `Erro HTTP ${response.status} ao chamar ${path}`,
+    );
+  }
+
+  return response.json() as Promise<T>;
+}
+
+export function fetchHealth(): Promise<HealthResponse> {
+  return requestJson<HealthResponse>('/api/health');
+}
+
+export function getProjectStatus(): Promise<ProjectStatusResponse> {
+  return requestJson<ProjectStatusResponse>('/api/project/status');
+}
+
+export function loadProject(projectPath: string): Promise<ProjectLoadResponse> {
+  return requestJson<ProjectLoadResponse>('/api/project/load', {
+    method: 'POST',
+    body: JSON.stringify({ projectPath }),
+  });
+}
+
+export function reloadProject(): Promise<ProjectLoadResponse> {
+  return requestJson<ProjectLoadResponse>('/api/project/reload', {
+    method: 'POST',
+  });
+}
+
+export interface SearchMethodsParams {
+  q?: string;
+  onlyEntryPoints?: boolean;
+  limit?: number;
+}
+
+export function searchMethods(params: SearchMethodsParams = {}): Promise<MethodSearchResponse> {
+  const searchParams = new URLSearchParams();
+  if (params.q && params.q.trim().length > 0) {
+    searchParams.set('q', params.q.trim());
+  }
+  if (params.onlyEntryPoints) {
+    searchParams.set('onlyEntryPoints', 'true');
+  }
+  if (params.limit !== undefined) {
+    searchParams.set('limit', String(params.limit));
+  }
+  const qs = searchParams.toString();
+  return requestJson<MethodSearchResponse>(`/api/project/methods${qs ? `?${qs}` : ''}`);
+}
+
+export function getMethodDetail(methodId: string): Promise<MethodDetailResponse> {
+  const searchParams = new URLSearchParams({ id: methodId });
+  return requestJson<MethodDetailResponse>(`/api/methods?${searchParams.toString()}`);
+}
