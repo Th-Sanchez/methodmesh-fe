@@ -1,3 +1,6 @@
+export type NoteTone = 'neutral' | 'indigo' | 'amber';
+export type GroupByMode = 'none' | 'module' | 'package';
+
 export interface PersistedNode {
   id: string;
   position: { x: number; y: number };
@@ -11,10 +14,19 @@ export interface PersistedEdge {
   isAsyncEvent?: boolean;
 }
 
+export interface PersistedNote {
+  id: string;
+  text: string;
+  tone: NoteTone;
+  position: { x: number; y: number };
+}
+
 export interface CanvasSnapshot {
   nodes: PersistedNode[];
   edges: PersistedEdge[];
   collapsedNodeIds: string[];
+  notes?: PersistedNote[];
+  groupBy?: GroupByMode;
   updatedAt: string;
 }
 
@@ -47,6 +59,9 @@ export function loadAutoSavedCanvas(projectPath: string): CanvasSnapshot | null 
       nodes: parsed.nodes,
       edges: parsed.edges,
       collapsedNodeIds: Array.isArray(parsed.collapsedNodeIds) ? parsed.collapsedNodeIds : [],
+      notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+      groupBy:
+        parsed.groupBy === 'module' || parsed.groupBy === 'package' ? parsed.groupBy : 'none',
       updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : new Date().toISOString(),
     };
   } catch {
@@ -57,7 +72,7 @@ export function loadAutoSavedCanvas(projectPath: string): CanvasSnapshot | null 
 export function saveAutoSavedCanvas(projectPath: string, snapshot: CanvasSnapshot): void {
   try {
     const key = AUTOSAVE_PREFIX + normalizeProjectKey(projectPath);
-    if (snapshot.nodes.length === 0) {
+    if (snapshot.nodes.length === 0 && (snapshot.notes?.length ?? 0) === 0) {
       window.localStorage.removeItem(key);
       return;
     }

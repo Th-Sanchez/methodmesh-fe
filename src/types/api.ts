@@ -207,3 +207,14 @@ export interface StacktraceResolveResponse {
   frames: StacktraceFrameDto[];
   edges: ExpandedEdgeDto[];
 }
+
+export interface MethodPathsResponse {
+  fromMethodId: string;
+  toMethodId: string;
+  found: boolean;
+  pathCount: number;
+  truncated: boolean;
+  paths: string[][];
+  methods: MethodDetailResponse[];
+  edges: ExpandedEdgeDto[];
+}

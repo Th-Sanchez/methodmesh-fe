@@ -4,6 +4,7 @@ import {
   applyNodeChanges,
   MarkerType,
   ReactFlowProvider,
+  type NodeChange,
   type OnEdgesChange,
   type OnNodesChange,
 } from '@xyflow/react';
@@ -18,6 +19,7 @@ import {
   reloadProject,
   searchMethods,
 } from './api/client';
+import { buildGroupBackdropNodes } from './canvas/grouping';
 import {
   autoLayoutGraph,
   collectExclusiveDescendantIds,
@@ -26,15 +28,24 @@ import {
   computeRootNodePosition,
 } from './canvas/layout';
 import { SpatialCanvas } from './canvas/SpatialCanvas';
-import type { MethodFlowEdge, MethodFlowNode, NodeTraceInfo } from './canvas/types';
+import type {
+  CanvasFlowNode,
+  MethodFlowEdge,
+  MethodFlowNode,
+  NodeTraceInfo,
+  NoteFlowNode,
+} from './canvas/types';
 import { EntryPointsPanel } from './components/EntryPointsPanel';
+import { ExportFlowModal } from './components/ExportFlowModal';
 import { LeftSidebar } from './components/LeftSidebar';
 import { MethodSearchModal } from './components/MethodSearchModal';
+import { PathFinderModal } from './components/PathFinderModal';
 import { StacktraceModal } from './components/StacktraceModal';
 import { TopBar } from './components/TopBar';
 import { TypeInspectorModal } from './components/TypeInspectorModal';
 import type {
   MethodDetailResponse,
+  MethodPathsResponse,
   MethodSummaryDto,
   ProjectReloadEventDto,
   ProjectStatusResponse,
@@ -42,6 +53,9 @@ import type {
 } from './types/api';
 import {
   type CanvasSnapshot,
+  type GroupByMode,
+  type NoteTone,
+  type PersistedNote,
   type SavedFlow,
   deleteSavedFlow,
   loadAutoSavedCanvas,
@@ -132,6 +146,8 @@ export function App() {
   const [isReloading, setIsReloading] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isStacktraceOpen, setIsStacktraceOpen] = useState(false);
+  const [isPathFinderOpen, setIsPathFinderOpen] = useState(false);
+  const [isExportOpen, setIsExportOpen] = useState(false);
   const [inspectedTypeFqn, setInspectedTypeFqn] = useState<string | null>(null);
   const [isLiveConnected, setIsLiveConnected] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
@@ -139,6 +155,8 @@ export function App() {
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   const [nodes, setNodes] = useState<MethodFlowNode[]>([]);
+  const [noteNodes, setNoteNodes] = useState<NoteFlowNode[]>([]);
+  const [groupBy, setGroupBy] = useState<GroupByMode>('none');
   const [edges, setEdges] = useState<MethodFlowEdge[]>([]);
   const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
   const [highlightedNodeId, setHighlightedNodeId] = useState<string | null>(null);
@@ -166,6 +184,9 @@ export function App() {
   const nodesRef = useRef<MethodFlowNode[]>(nodes);
   nodesRef.current = nodes;
 
+  const noteNodesRef = useRef<NoteFlowNode[]>(noteNodes);
+  noteNodesRef.current = noteNodes;
+
   const edgesRef = useRef<MethodFlowEdge[]>(edges);
   edgesRef.current = edges;
 
@@ -188,8 +209,88 @@ export function App() {
     }, 1800);
   }, []);
 
-  const onNodesChange: OnNodesChange<MethodFlowNode> = useCallback((changes) => {
-    setNodes((nds) => applyNodeChanges(changes, nds));
+  const handleChangeNoteText = useCallback((noteId: string, text: string) => {
+    setNoteNodes((prev) =>
+      prev.map((n) => (n.id === noteId ? { ...n, data: { ...n.data, text } } : n)),
+    );
+  }, []);
+
+  const handleCycleNoteTone = useCallback((noteId: string) => {
+    const order: NoteTone[] = ['neutral', 'indigo', 'amber'];
+    setNoteNodes((prev) =>
+      prev.map((n) => {
+        if (n.id !== noteId) {
+          return n;
+        }
+        const nextTone = order[(order.indexOf(n.data.tone) + 1) % order.length];
+        return { ...n, data: { ...n.data, tone: nextTone } };
+      }),
+    );
+  }, []);
+
+  const handleDeleteNote = useCallback((noteId: string) => {
+    setNoteNodes((prev) => prev.filter((n) => n.id !== noteId));
+  }, []);
+
+  const createNoteFlowNode = useCallback(
+    (persisted: PersistedNote): NoteFlowNode => ({
+      id: persisted.id,
+      type: 'noteNode',
+      position: persisted.position,
+      data: {
+        text: persisted.text,
+        tone: persisted.tone,
+        onChangeText: handleChangeNoteText,
+        onCycleTone: handleCycleNoteTone,
+        onDelete: handleDeleteNote,
+      },
+    }),
+    [handleChangeNoteText, handleCycleNoteTone, handleDeleteNote],
+  );
+
+  const handleAddNote = useCallback(() => {
+    const existing = nodesRef.current;
+    const minX = existing.length > 0 ? Math.min(...existing.map((n) => n.position.x)) : 80;
+    const minY = existing.length > 0 ? Math.min(...existing.map((n) => n.position.y)) : 80;
+    const offset = noteNodesRef.current.length * 28;
+    const note: PersistedNote = {
+      id: `note-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      text: '',
+      tone: 'amber',
+      position: { x: Math.round(minX + offset), y: Math.round(Math.max(20, minY - 170) + offset) },
+    };
+    setNoteNodes((prev) => [...prev, createNoteFlowNode(note)]);
+    setFocusNodeId(note.id);
+  }, [createNoteFlowNode]);
+
+  const handleCycleGroupBy = useCallback(() => {
+    setGroupBy((prev) => (prev === 'none' ? 'module' : prev === 'module' ? 'package' : 'none'));
+  }, []);
+
+  const onNodesChange: OnNodesChange<CanvasFlowNode> = useCallback((changes) => {
+    const methodIds = new Set(nodesRef.current.map((n) => n.id));
+    const noteIds = new Set(noteNodesRef.current.map((n) => n.id));
+
+    const methodChanges: NodeChange<MethodFlowNode>[] = [];
+    const noteChanges: NodeChange<NoteFlowNode>[] = [];
+
+    for (const change of changes) {
+      if (!('id' in change)) {
+        continue;
+      }
+      if (methodIds.has(change.id)) {
+        methodChanges.push(change as NodeChange<MethodFlowNode>);
+      } else if (noteIds.has(change.id)) {
+        noteChanges.push(change as NodeChange<NoteFlowNode>);
+      }
+    }
+
+    if (methodChanges.length > 0) {
+      setNodes((nds) => applyNodeChanges(methodChanges, nds));
+    }
+    if (noteChanges.length > 0) {
+      setNoteNodes((nds) => applyNodeChanges(noteChanges, nds));
+    }
   }, []);
 
   const onEdgesChange: OnEdgesChange<MethodFlowEdge> = useCallback((changes) => {
@@ -631,10 +732,12 @@ export function App() {
 
   const restoreCanvasSnapshot = useCallback(
     async (snapshot: CanvasSnapshot | null) => {
-      if (!snapshot || snapshot.nodes.length === 0) {
+      if (!snapshot || (snapshot.nodes.length === 0 && (snapshot.notes?.length ?? 0) === 0)) {
         setNodes([]);
+        setNoteNodes([]);
         setEdges([]);
         setCollapsedNodeIds(new Set());
+        setGroupBy('none');
         return;
       }
 
@@ -677,10 +780,13 @@ export function App() {
         const restoredCollapsed = new Set(
           snapshot.collapsedNodeIds.filter((id) => validIds.has(id)),
         );
+        const restoredNotes = (snapshot.notes ?? []).map((n) => createNoteFlowNode(n));
 
         setNodes(restoredNodes);
+        setNoteNodes(restoredNotes);
         setEdges(restoredEdges);
         setCollapsedNodeIds(restoredCollapsed);
+        setGroupBy(snapshot.groupBy ?? 'none');
         setTraceInfoByNodeId({});
         setActiveTraceSummary(null);
         setFitViewNonce((n) => n + 1);
@@ -690,7 +796,7 @@ export function App() {
         }, 50);
       }
     },
-    [createFlowNode],
+    [createFlowNode, createNoteFlowNode],
   );
 
   const handleOpenRootMethod = useCallback(
@@ -743,9 +849,68 @@ export function App() {
         isAsyncEvent: e.data?.isAsyncEvent,
       })),
       collapsedNodeIds: [...collapsedNodeIds],
+      notes: noteNodesRef.current.map((n) => ({
+        id: n.id,
+        text: n.data.text,
+        tone: n.data.tone,
+        position: { x: Math.round(n.position.x), y: Math.round(n.position.y) },
+      })),
+      groupBy,
       updatedAt: new Date().toISOString(),
     };
-  }, [collapsedNodeIds]);
+  }, [collapsedNodeIds, groupBy]);
+
+  const handleApplyPaths = useCallback(
+    (result: MethodPathsResponse, replaceCanvas: boolean) => {
+      setBannerError(null);
+      const baseNodes = replaceCanvas ? [] : [...nodesRef.current];
+      const baseEdges = replaceCanvas ? [] : [...edgesRef.current];
+
+      for (const detail of result.methods) {
+        if (!baseNodes.some((n) => n.id === detail.id)) {
+          baseNodes.push(createFlowNode(detail, computeRootNodePosition(baseNodes)));
+        }
+      }
+
+      for (const dto of result.edges) {
+        const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId, {
+          isAsyncEvent: Boolean(dto.isAsyncEvent),
+        });
+        if (!baseEdges.some((e) => e.id === edge.id)) {
+          baseEdges.push(edge);
+        }
+      }
+
+      const laidOut = autoLayoutGraph(baseNodes, baseEdges);
+      setNodes(laidOut);
+      setEdges(baseEdges);
+      if (replaceCanvas) {
+        setNoteNodes([]);
+        setCollapsedNodeIds(new Set());
+        setActiveFlowId(null);
+        setTraceInfoByNodeId({});
+        setActiveTraceSummary(null);
+      }
+      setFitViewNonce((n) => n + 1);
+      pulseNodeHighlight(result.toMethodId);
+      setBannerNotice(
+        `${result.pathCount} caminho(s) encontrado(s) (${result.methods.length} métodos)${result.truncated ? ' — limitado aos mais curtos' : ''}.`,
+      );
+    },
+    [createFlowNode, pulseNodeHighlight],
+  );
+
+  const handleImportSnapshot = useCallback(
+    async (snapshot: CanvasSnapshot, importedProjectName: string | null) => {
+      setBannerError(null);
+      setActiveFlowId(null);
+      await restoreCanvasSnapshot(snapshot);
+      setBannerNotice(
+        `Fluxo importado${importedProjectName ? ` (${importedProjectName})` : ''}: ${snapshot.nodes.length} nós.`,
+      );
+    },
+    [restoreCanvasSnapshot],
+  );
 
   const handleSaveFlow = useCallback(
     (name: string) => {
@@ -1027,12 +1192,19 @@ export function App() {
           isAsyncEvent: e.data?.isAsyncEvent,
         })),
         collapsedNodeIds: [...collapsedNodeIds],
+        notes: noteNodes.map((n) => ({
+          id: n.id,
+          text: n.data.text,
+          tone: n.data.tone,
+          position: { x: Math.round(n.position.x), y: Math.round(n.position.y) },
+        })),
+        groupBy,
         updatedAt: new Date().toISOString(),
       });
     }, 250);
 
     return () => window.clearTimeout(timer);
-  }, [nodes, edges, collapsedNodeIds, projectStatus, isInitializing]);
+  }, [nodes, noteNodes, edges, collapsedNodeIds, groupBy, projectStatus, isInitializing]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -1073,12 +1245,14 @@ export function App() {
       setActiveTraceSummary(null);
 
       const autoSaved = loadAutoSavedCanvas(result.projectPath);
-      if (autoSaved && autoSaved.nodes.length > 0) {
+      if (autoSaved && (autoSaved.nodes.length > 0 || (autoSaved.notes?.length ?? 0) > 0)) {
         await restoreCanvasSnapshot(autoSaved);
       } else {
         setNodes([]);
+        setNoteNodes([]);
         setEdges([]);
         setCollapsedNodeIds(new Set());
+        setGroupBy('none');
       }
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Erro ao carregar projeto');
@@ -1153,8 +1327,10 @@ export function App() {
 
   const handleClearCanvas = useCallback(() => {
     setNodes([]);
+    setNoteNodes([]);
     setEdges([]);
     setCollapsedNodeIds(new Set());
+    setGroupBy('none');
     setHighlightedNodeId(null);
     setHoveredNodeId(null);
     setHoveredCallLine(null);
@@ -1228,6 +1404,22 @@ export function App() {
     ],
   );
 
+  const groupBackdropNodes = useMemo(
+    () => buildGroupBackdropNodes(decoratedNodes, groupBy),
+    [decoratedNodes, groupBy],
+  );
+
+  const allCanvasNodes = useMemo<CanvasFlowNode[]>(
+    () => [...groupBackdropNodes, ...decoratedNodes, ...noteNodes],
+    [groupBackdropNodes, decoratedNodes, noteNodes],
+  );
+
+  const currentSnapshotForExport = useMemo(
+    () => buildCurrentSnapshot(),
+    // Recompute whenever export modal opens or canvas changes
+    [buildCurrentSnapshot, nodes, noteNodes, edges, isExportOpen],
+  );
+
   const decoratedEdges = useMemo(() => {
     const hasHoverContext = hoveredCallLine !== null || hoveredNodeId !== null;
     if (!hasHoverContext) {
@@ -1286,13 +1478,18 @@ export function App() {
         isReloading={isReloading}
         apiOnline={apiOnline}
         isLiveConnected={isLiveConnected}
-        hasCanvasNodes={decoratedNodes.length > 0}
+        hasCanvasNodes={decoratedNodes.length > 0 || noteNodes.length > 0}
         isSidebarOpen={isSidebarOpen}
+        groupBy={groupBy}
         onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
         onLoadProject={(path) => void handleLoadProject(path)}
         onReloadProject={() => void handleReloadProject()}
         onOpenSearch={() => setIsSearchOpen(true)}
         onOpenStacktrace={() => setIsStacktraceOpen(true)}
+        onOpenPathFinder={() => setIsPathFinderOpen(true)}
+        onOpenExport={() => setIsExportOpen(true)}
+        onAddNote={handleAddNote}
+        onCycleGroupBy={handleCycleGroupBy}
         onAutoLayout={handleAutoLayout}
         onFitView={handleFitView}
         onClearCanvas={handleClearCanvas}
@@ -1385,10 +1582,10 @@ export function App() {
               <Loader2 className="h-3.5 w-3.5 animate-spin text-[#5E6AD2]" />
               Conectando ao methodmesh-api...
             </div>
-          ) : decoratedNodes.length > 0 ? (
+          ) : decoratedNodes.length > 0 || noteNodes.length > 0 ? (
             <ReactFlowProvider>
               <SpatialCanvas
-                nodes={decoratedNodes}
+                nodes={allCanvasNodes}
                 edges={decoratedEdges}
                 focusNodeId={focusNodeId}
                 fitViewNonce={fitViewNonce}
@@ -1425,6 +1622,24 @@ export function App() {
         hasExistingNodes={decoratedNodes.length > 0}
         onClose={() => setIsStacktraceOpen(false)}
         onApplyStacktrace={handleApplyStacktrace}
+      />
+
+      <PathFinderModal
+        isOpen={isPathFinderOpen}
+        hasExistingNodes={decoratedNodes.length > 0}
+        onClose={() => setIsPathFinderOpen(false)}
+        onApplyPaths={handleApplyPaths}
+      />
+
+      <ExportFlowModal
+        isOpen={isExportOpen}
+        projectName={projectStatus?.projectName ?? 'methodmesh'}
+        methodNodes={decoratedNodes}
+        allCanvasNodes={allCanvasNodes}
+        edges={decoratedEdges}
+        snapshot={currentSnapshotForExport}
+        onClose={() => setIsExportOpen(false)}
+        onImportSnapshot={(snap, name) => void handleImportSnapshot(snap, name)}
       />
 
       <TypeInspectorModal

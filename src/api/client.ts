@@ -3,6 +3,7 @@ import type {
   HealthResponse,
   MethodDetailResponse,
   MethodExpandResponse,
+  MethodPathsResponse,
   MethodSearchResponse,
   ProjectLoadResponse,
   ProjectStatusResponse,
@@ -130,4 +131,19 @@ export function getTypeDetail(fqn: string): Promise<TypeDetailResponse> {
 
 export function getProjectEventsUrl(): string {
   return `${API_BASE_URL}/api/project/events`;
+}
+
+export function findMethodPaths(
+  fromMethodId: string,
+  toMethodId: string,
+  maxDepth = 8,
+  maxPaths = 5,
+): Promise<MethodPathsResponse> {
+  const searchParams = new URLSearchParams({
+    from: fromMethodId,
+    to: toMethodId,
+    maxDepth: String(maxDepth),
+    maxPaths: String(maxPaths),
+  });
+  return requestJson<MethodPathsResponse>(`/api/methods/paths?${searchParams.toString()}`);
 }

@@ -1,5 +1,6 @@
 import type { Edge, Node } from '@xyflow/react';
 import type { MethodDetailResponse } from '../types/api';
+import type { NoteTone } from '../utils/canvasStorage';
 import type { IdePreference } from '../utils/ideLinks';
 
 export interface NodeTraceInfo {
@@ -48,6 +49,29 @@ export interface MethodNodeData extends Record<string, unknown> {
 }
 
 export type MethodFlowNode = Node<MethodNodeData, 'methodNode'>;
+
+export interface NoteNodeData extends Record<string, unknown> {
+  text: string;
+  tone: NoteTone;
+  onChangeText: (id: string, text: string) => void;
+  onCycleTone: (id: string) => void;
+  onDelete: (id: string) => void;
+}
+
+export type NoteFlowNode = Node<NoteNodeData, 'noteNode'>;
+
+export interface GroupNodeData extends Record<string, unknown> {
+  label: string;
+  kind: 'module' | 'package';
+  count: number;
+  width: number;
+  height: number;
+  accentColor: string;
+}
+
+export type GroupFlowNode = Node<GroupNodeData, 'groupBackdrop'>;
+
+export type CanvasFlowNode = MethodFlowNode | NoteFlowNode | GroupFlowNode;
 
 export interface CallEdgeData extends Record<string, unknown> {
   relativeLine: number;

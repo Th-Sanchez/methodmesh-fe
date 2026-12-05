@@ -11,12 +11,16 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import { Minus, Plus } from 'lucide-react';
+import { GroupBackdropNode } from '../components/GroupBackdropNode';
 import { MethodNode } from '../components/MethodNode';
+import { NoteNode } from '../components/NoteNode';
 import { getTypeRoleMeta } from '../utils/typeBadges';
-import type { MethodFlowEdge, MethodFlowNode } from './types';
+import type { CanvasFlowNode, MethodFlowEdge } from './types';
 
 const nodeTypes = {
   methodNode: MethodNode,
+  noteNode: NoteNode,
+  groupBackdrop: GroupBackdropNode,
 };
 
 function LinearZoomControls() {
@@ -56,12 +60,12 @@ function LinearZoomControls() {
 }
 
 interface SpatialCanvasProps {
-  nodes: MethodFlowNode[];
+  nodes: CanvasFlowNode[];
   edges: MethodFlowEdge[];
   focusNodeId: string | null;
   fitViewNonce: number;
   onFocusHandled: () => void;
-  onNodesChange: OnNodesChange<MethodFlowNode>;
+  onNodesChange: OnNodesChange<CanvasFlowNode>;
   onEdgesChange: OnEdgesChange<MethodFlowEdge>;
 }
 
@@ -74,7 +78,7 @@ export function SpatialCanvas({
   onNodesChange,
   onEdgesChange,
 }: SpatialCanvasProps) {
-  const { fitView, setCenter, getNode } = useReactFlow<MethodFlowNode, MethodFlowEdge>();
+  const { fitView, setCenter, getNode } = useReactFlow<CanvasFlowNode, MethodFlowEdge>();
 
   useEffect(() => {
     if (!focusNodeId) {
@@ -134,12 +138,21 @@ export function SpatialCanvas({
 
         <LinearZoomControls />
 
-        <MiniMap<MethodFlowNode>
+        <MiniMap<CanvasFlowNode>
           pannable
           zoomable
-          nodeColor={(node) =>
-            getTypeRoleMeta(node.data.method.typeKind, node.data.method.typeAnnotations).minimapColor
-          }
+          nodeColor={(node) => {
+            if (node.type === 'groupBackdrop') {
+              return 'rgba(255,255,255,0.06)';
+            }
+            if (node.type === 'noteNode') {
+              return '#E5A93B';
+            }
+            return getTypeRoleMeta(
+              node.data.method.typeKind,
+              node.data.method.typeAnnotations,
+            ).minimapColor;
+          }}
           maskColor="rgba(8, 9, 10, 0.72)"
           className="!m-4"
         />

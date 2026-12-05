@@ -1,7 +1,9 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import {
+  Boxes,
   Bug,
   ChevronDown,
+  Download,
   FolderOpen,
   History,
   LayoutGrid,
@@ -9,10 +11,13 @@ import {
   Maximize2,
   PanelLeft,
   RefreshCw,
+  Route,
   Search,
+  StickyNote,
   Trash2,
 } from 'lucide-react';
 import type { ProjectStatusResponse } from '../types/api';
+import type { GroupByMode } from '../utils/canvasStorage';
 
 interface TopBarProps {
   projectStatus: ProjectStatusResponse | null;
@@ -25,11 +30,16 @@ interface TopBarProps {
   isLiveConnected: boolean;
   hasCanvasNodes: boolean;
   isSidebarOpen: boolean;
+  groupBy: GroupByMode;
   onToggleSidebar: () => void;
   onLoadProject: (path: string) => void;
   onReloadProject: () => void;
   onOpenSearch: () => void;
   onOpenStacktrace: () => void;
+  onOpenPathFinder: () => void;
+  onOpenExport: () => void;
+  onAddNote: () => void;
+  onCycleGroupBy: () => void;
   onAutoLayout: () => void;
   onFitView: () => void;
   onClearCanvas: () => void;
@@ -46,11 +56,16 @@ export function TopBar({
   isLiveConnected,
   hasCanvasNodes,
   isSidebarOpen,
+  groupBy,
   onToggleSidebar,
   onLoadProject,
   onReloadProject,
   onOpenSearch,
   onOpenStacktrace,
+  onOpenPathFinder,
+  onOpenExport,
+  onAddNote,
+  onCycleGroupBy,
   onAutoLayout,
   onFitView,
   onClearCanvas,
@@ -283,32 +298,62 @@ export function TopBar({
 
             <button
               type="button"
+              onClick={onCycleGroupBy}
+              title={`Agrupamento visual: ${
+                groupBy === 'none' ? 'Desligado' : groupBy === 'module' ? 'Por Módulo' : 'Por Pacote'
+              } (clique para alternar)`}
+              className={`h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] transition cursor-pointer ${
+                groupBy !== 'none'
+                  ? 'bg-[#5E6AD2]/15 text-[#A8AEF9] border border-[#5E6AD2]/35'
+                  : 'text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05]'
+              }`}
+            >
+              <Boxes className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">
+                {groupBy === 'none'
+                  ? 'Agrupar'
+                  : groupBy === 'module'
+                    ? 'Módulos'
+                    : 'Pacotes'}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onAddNote}
+              title="Adicionar nota (sticky note) ao canvas"
+              className="h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition cursor-pointer"
+            >
+              <StickyNote className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">Nota</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onAutoLayout}
               title="Organizar nós da esquerda para a direita"
               className="h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition cursor-pointer"
             >
               <LayoutGrid className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Organizar</span>
+              <span className="hidden xl:inline">Organizar</span>
             </button>
 
             <button
               type="button"
               onClick={onFitView}
               title="Enquadrar todos os nós"
-              className="h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition cursor-pointer"
+              className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition cursor-pointer"
             >
               <Maximize2 className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Enquadrar</span>
             </button>
 
             <button
               type="button"
               onClick={onClearCanvas}
               title="Limpar canvas"
-              className="h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition cursor-pointer"
+              className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition cursor-pointer"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              <span className="hidden md:inline">Limpar</span>
             </button>
           </>
         )}
@@ -318,12 +363,32 @@ export function TopBar({
             <span className="mx-1 h-4 w-px bg-white/[0.08]" />
             <button
               type="button"
+              onClick={onOpenPathFinder}
+              title="Path Finder: encontrar caminhos de chamada entre A e B"
+              className="h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition cursor-pointer"
+            >
+              <Route className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">A→B</span>
+            </button>
+
+            <button
+              type="button"
               onClick={onOpenStacktrace}
               title="Colar stacktrace Java e montar o grafo de execução"
               className="h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition cursor-pointer"
             >
               <Bug className="h-3.5 w-3.5" />
-              <span className="hidden lg:inline">Stacktrace</span>
+              <span className="hidden lg:inline">Trace</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenExport}
+              title="Exportar (PNG, SVG, Mermaid, JSON) ou importar .methodmesh.json"
+              className="h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">Exportar</span>
             </button>
 
             <button
