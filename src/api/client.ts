@@ -106,6 +106,14 @@ export function getMethodDetail(methodId: string): Promise<MethodDetailResponse>
   return requestJson<MethodDetailResponse>(`/api/methods?${searchParams.toString()}`);
 }
 
+export function locateMethod(filePath: string, line: number): Promise<MethodDetailResponse> {
+  const searchParams = new URLSearchParams({
+    filePath,
+    line: String(Math.max(1, line)),
+  });
+  return requestJson<MethodDetailResponse>(`/api/methods/locate?${searchParams.toString()}`);
+}
+
 export function expandMethodGraph(
   methodId: string,
   maxDepth = 2,

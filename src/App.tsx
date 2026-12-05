@@ -16,6 +16,7 @@ import {
   getProjectEventsUrl,
   getProjectStatus,
   loadProject,
+  locateMethod,
   reloadProject,
   searchMethods,
 } from './api/client';
@@ -73,6 +74,13 @@ import {
   saveIdePreference,
 } from './utils/ideLinks';
 import { getRecentProjects, saveRecentProject } from './utils/recentProjects';
+
+declare global {
+  interface Window {
+    __methodMeshIdeOpenFile?: (filePath: string, line: number) => void;
+    __methodMeshOpenAt?: (filePath: string, line: number) => void;
+  }
+}
 
 function buildEdge(
   sourceMethodId: string,
@@ -373,6 +381,10 @@ export function App() {
   }, []);
 
   const handleOpenInIde = useCallback((filePath: string, line: number) => {
+    if (typeof window.__methodMeshIdeOpenFile === 'function') {
+      window.__methodMeshIdeOpenFile(filePath, line);
+      return;
+    }
     const projectPath = projectStatusRef.current?.projectPath;
     if (!projectPath) {
       return;
@@ -839,6 +851,43 @@ export function App() {
     [createFlowNode, pulseNodeHighlight],
   );
 
+  const handleOpenAtLocation = useCallback(
+    async (filePath: string, line: number) => {
+      setBannerError(null);
+      try {
+        const detail = await locateMethod(filePath, line);
+        const existing = nodesRef.current.find((n) => n.id === detail.id);
+        if (!existing) {
+          setNodes((prev) => {
+            if (prev.some((n) => n.id === detail.id)) {
+              return prev;
+            }
+            const position = computeRootNodePosition(prev);
+            return [...prev, createFlowNode(detail, position)];
+          });
+        }
+        pulseNodeHighlight(detail.id);
+        setFocusNodeId(detail.id);
+      } catch (err) {
+        setBannerError(
+          err instanceof Error
+            ? err.message
+            : `Nenhum método localizado em ${filePath}:${line}`,
+        );
+      }
+    },
+    [createFlowNode, pulseNodeHighlight],
+  );
+
+  useEffect(() => {
+    window.__methodMeshOpenAt = (filePath: string, line: number) => {
+      void handleOpenAtLocation(filePath, line);
+    };
+    return () => {
+      delete window.__methodMeshOpenAt;
+    };
+  }, [handleOpenAtLocation]);
+
   const handleFocusOpenNode = useCallback(
     (methodId: string) => {
       pulseNodeHighlight(methodId);
@@ -1133,6 +1182,16 @@ export function App() {
         if (autoSaved && autoSaved.nodes.length > 0) {
           await restoreCanvasSnapshot(autoSaved);
         }
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const openFile = urlParams.get('openFile');
+        const openLineRaw = urlParams.get('openLine');
+        if (openFile && openLineRaw) {
+          const parsedLine = Number.parseInt(openLineRaw, 10);
+          if (!Number.isNaN(parsedLine) && parsedLine > 0) {
+            await handleOpenAtLocation(openFile, parsedLine);
+          }
+        }
       } else {
         setEntryPoints([]);
         setSavedFlows([]);
@@ -1147,7 +1206,7 @@ export function App() {
     } finally {
       setIsInitializing(false);
     }
-  }, [restoreCanvasSnapshot]);
+  }, [restoreCanvasSnapshot, handleOpenAtLocation]);
 
   useEffect(() => {
     void hydrateFromBackend();
