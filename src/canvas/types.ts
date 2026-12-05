@@ -10,6 +10,13 @@ export interface NodeTraceInfo {
   exceptionHeader: string | null;
 }
 
+export interface NodeDiffInfo {
+  changeKind: 'ADDED' | 'MODIFIED';
+  addedLineCount: number;
+  deletedLineCount: number;
+  addedRelativeLines: number[];
+}
+
 export interface MethodNodeData extends Record<string, unknown> {
   method: MethodDetailResponse;
   isHighlighted: boolean;
@@ -21,6 +28,7 @@ export interface MethodNodeData extends Record<string, unknown> {
   isExpandingSubgraph: boolean;
   idePreference: IdePreference;
   traceInfo: NodeTraceInfo | null;
+  diffInfo: NodeDiffInfo | null;
   extraSourceHandleLines: number[];
   onExpandTarget: (
     sourceMethodId: string,

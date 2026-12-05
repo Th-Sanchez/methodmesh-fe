@@ -1,15 +1,15 @@
 # methodmesh-fe
 
-Interface web espacial (*Code Bubbles* / Fluxo de Código) do **MethodMesh** (Java Spatial Code Explorer), construída com **Vite**, **React**, **TypeScript**, **Tailwind CSS**, **`@xyflow/react`** e **Shiki**.
+Interface web espacial (*Code Bubbles* / Fluxo de Código) do **MethodMesh** (Java Spatial Code Explorer), construída com **Vite**, **React**, **TypeScript**, **Tailwind CSS**, **`@xyflow/react`** e **Shiki** com design system *Linear Obsidian Precision*.
 
 ## Recursos
 
-- **Carregamento de projetos locais** com histórico de caminhos recentes (`localStorage`), estatísticas e botão de reindexação ao vivo.
-- **Busca rápida de métodos (`Ctrl+K`)** com filtro por pontos de entrada (`@RestController`, rotas HTTP, `main`) e navegação por teclado (`↑`, `↓`, `Enter`, `Esc`).
-- **Canvas espacial infinito (`@xyflow/react`)** com zoom, pan, MiniMap colorido por camada (Controller/Service/Repository), Controls e auto-organização em camadas (`Organizar`).
-- **Blocos de código reais com Shiki** (`shiki/core` + engine JS pura para Java), renderizados linha a linha com numeração real e chamadas internas clicáveis nas colunas exatas.
-- **Conexões linha-a-nó:** setas saem da linha exata da chamada até o cabeçalho do método chamado, com destaque animado no hover de nós e linhas.
-- **Resolução inteligente:** abre automaticamente implementações únicas de interfaces, exibe seletor para múltiplas implementações (incluindo "Abrir todas"), evita duplicar nós em ciclos/serviços compartilhados, e permite colapsar nós ou fechar subárvores.
+- **Workspace & Live Reload:** carregamento de projetos locais com histórico recente, File Watcher em tempo real via SSE e persistência automática do canvas por projeto + **Saved Flows** nomeados na sidebar.
+- **Busca rápida (`Ctrl+K`) & Entry Points categorizados:** filtro instantâneo por HTTP (`GET`/`POST`/etc.), `EVT` (`@EventListener`), `CRON` (`@Scheduled`), `KFK` (`@KafkaListener`), `AMQP` (`@RabbitListener`) e `MAIN`.
+- **Exploração Bidirecional:** expansão linha-a-nó para frente (com suporte a múltiplas implementações e eventos assíncronos em **arestas tracejadas**), navegação reversa (**Incoming Callers** `← N` à esquerda) e **Auto-expandir** (`+1`, `+2`, cadeia completa).
+- **Contexto & Inspeção de Tipos:** badges de efeitos colaterais (`@Transactional`, `@Async`, `@Cache*`, `@PreAuthorize`), painel de campos da classe, **Type Inspector** com Shiki e abertura direta na IDE (`idea://` / `vscode://`).
+- **Debugging & Code Review Espacial:** **Stacktrace → Grafo** (destaque da linha exata da exceção), **Path Finder A→B** e **Modo PR / Git Diff Espacial** (`ADDED` / `MOD` com destaque inline de linhas adicionadas).
+- **Documentação & Organização:** **Sticky Notes**, agrupamento dinâmico por **Módulo** ou **Pacote**, e exportação/importação em **PNG 2x**, **SVG**, **Mermaid** (`Flowchart LR` / `Sequence Diagram`) e **`.methodmesh.json`**.
 
 ## Pré-requisitos
 
@@ -30,3 +30,5 @@ A aplicação sobe em `http://localhost:5173` com proxy automático `/api` → `
 ```bash
 npm run build
 ```
+
+Para empacotar frontend + backend num único executável `methodmesh .`, execute `../methodmesh-api/scripts/build-standalone.ps1` (ou `.sh`).

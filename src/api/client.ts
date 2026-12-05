@@ -1,5 +1,7 @@
 import type {
   ApiErrorResponse,
+  GitDiffResponse,
+  GitRefsResponse,
   HealthResponse,
   MethodDetailResponse,
   MethodExpandResponse,
@@ -146,4 +148,17 @@ export function findMethodPaths(
     maxPaths: String(maxPaths),
   });
   return requestJson<MethodPathsResponse>(`/api/methods/paths?${searchParams.toString()}`);
+}
+
+export function getGitRefs(): Promise<GitRefsResponse> {
+  return requestJson<GitRefsResponse>('/api/project/git/refs');
+}
+
+export function getGitDiff(baseRef?: string): Promise<GitDiffResponse> {
+  const searchParams = new URLSearchParams();
+  if (baseRef && baseRef.trim().length > 0) {
+    searchParams.set('base', baseRef.trim());
+  }
+  const qs = searchParams.toString();
+  return requestJson<GitDiffResponse>(`/api/project/git/diff${qs ? `?${qs}` : ''}`);
 }

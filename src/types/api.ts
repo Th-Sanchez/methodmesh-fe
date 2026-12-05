@@ -218,3 +218,27 @@ export interface MethodPathsResponse {
   methods: MethodDetailResponse[];
   edges: ExpandedEdgeDto[];
 }
+
+export interface GitRefsResponse {
+  isGitRepository: boolean;
+  currentBranch: string | null;
+  suggestedRefs: string[];
+}
+
+export interface MethodDiffDto {
+  methodId: string;
+  changeKind: 'ADDED' | 'MODIFIED';
+  addedLineCount: number;
+  deletedLineCount: number;
+  addedRelativeLines: number[];
+  method: MethodDetailResponse;
+}
+
+export interface GitDiffResponse {
+  baseRef: string;
+  currentBranch: string | null;
+  changedFileCount: number;
+  changedMethodCount: number;
+  changedMethods: MethodDiffDto[];
+  edges: ExpandedEdgeDto[];
+}

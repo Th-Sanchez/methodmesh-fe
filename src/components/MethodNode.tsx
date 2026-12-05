@@ -60,6 +60,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
     isExpandingSubgraph,
     idePreference,
     traceInfo,
+    diffInfo,
     extraSourceHandleLines,
     onExpandTarget,
     onExpandMultipleTargets,
@@ -126,6 +127,10 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
   const classFields = method.classFields ?? [];
   const referencedTypes = method.referencedTypes ?? [];
   const hasClassContext = classFields.length > 0 || referencedTypes.length > 0;
+  const addedDiffLineSet = useMemo(
+    () => new Set(diffInfo?.addedRelativeLines ?? []),
+    [diffInfo],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -202,9 +207,13 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
       ? 'border-[#5E6AD2]/85 shadow-[0_0_0_1px_rgba(94,106,210,0.45),0_16px_44px_rgba(0,0,0,0.72)]'
       : traceInfo
         ? 'border-[#E5484D]/35 shadow-[0_14px_36px_rgba(0,0,0,0.62)]'
-        : selected
-          ? 'border-white/[0.18] shadow-[0_16px_44px_rgba(0,0,0,0.7)]'
-          : 'border-white/[0.08] hover:border-white/[0.14] shadow-[0_14px_36px_rgba(0,0,0,0.58)]';
+        : diffInfo
+          ? diffInfo.changeKind === 'ADDED'
+            ? 'border-[#46A758]/55 shadow-[0_14px_36px_rgba(0,0,0,0.62)]'
+            : 'border-[#E5A93B]/55 shadow-[0_14px_36px_rgba(0,0,0,0.62)]'
+          : selected
+            ? 'border-white/[0.18] shadow-[0_16px_44px_rgba(0,0,0,0.7)]'
+            : 'border-white/[0.08] hover:border-white/[0.14] shadow-[0_14px_36px_rgba(0,0,0,0.58)]';
 
   return (
     <div
@@ -248,6 +257,24 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
                 className="shrink-0 rounded border border-[#E5484D]/40 bg-[#E5484D]/15 px-1.5 py-0.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.04em] text-[#F2B8B5]"
               >
                 origin
+              </span>
+            )}
+            {diffInfo && (
+              <span
+                title={
+                  diffInfo.changeKind === 'ADDED'
+                    ? `Método adicionado (+${diffInfo.addedLineCount} linhas)`
+                    : `Método modificado (+${diffInfo.addedLineCount} / -${diffInfo.deletedLineCount})`
+                }
+                className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-medium tabular-nums ${
+                  diffInfo.changeKind === 'ADDED'
+                    ? 'border-[#46A758]/40 bg-[#46A758]/15 text-[#7AD08A]'
+                    : 'border-[#E5A93B]/40 bg-[#E5A93B]/15 text-[#EBC275]'
+                }`}
+              >
+                {diffInfo.changeKind === 'ADDED'
+                  ? `ADDED +${diffInfo.addedLineCount}`
+                  : `MOD +${diffInfo.addedLineCount} -${diffInfo.deletedLineCount}`}
               </span>
             )}
           </div>
@@ -612,6 +639,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
             );
             const isPickerOnThisLine = activeMultiCall?.relativeLine === relativeLine;
             const isTraceLine = traceInfo?.relativeLine === relativeLine;
+            const isDiffAddedLine = addedDiffLineSet.has(relativeLine);
 
             return (
               <div
@@ -631,20 +659,26 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
                     ? traceInfo?.isOriginFrame
                       ? 'bg-[#E5484D]/[0.16] shadow-[inset_2px_0_0_#E5484D]'
                       : 'bg-[#E5484D]/[0.09] shadow-[inset_2px_0_0_rgba(229,72,77,0.65)]'
-                    : hasExpandedCallOnLine
-                      ? 'bg-[#5E6AD2]/[0.07] hover:bg-[#5E6AD2]/[0.11]'
-                      : hasProjectCalls
-                        ? 'hover:bg-white/[0.03]'
-                        : 'hover:bg-white/[0.015]'
+                    : isDiffAddedLine
+                      ? 'bg-[#46A758]/[0.1] shadow-[inset_2px_0_0_#46A758]'
+                      : hasExpandedCallOnLine
+                        ? 'bg-[#5E6AD2]/[0.07] hover:bg-[#5E6AD2]/[0.11]'
+                        : hasProjectCalls
+                          ? 'hover:bg-white/[0.03]'
+                          : 'hover:bg-white/[0.015]'
                 }`}
               >
                 {/* Line number gutter */}
                 <span
-                  className={`w-10 shrink-0 select-none pr-3 text-right text-[11px] tabular-nums ${
-                    isTraceLine ? 'text-[#F2B8B5] font-medium' : 'text-[#464952]'
+                  className={`w-11 shrink-0 select-none pr-3 text-right text-[11px] tabular-nums ${
+                    isTraceLine
+                      ? 'text-[#F2B8B5] font-medium'
+                      : isDiffAddedLine
+                        ? 'text-[#7AD08A] font-medium'
+                        : 'text-[#464952]'
                   }`}
                 >
-                  {fileLineNumber}
+                  {isDiffAddedLine ? `+${fileLineNumber}` : fileLineNumber}
                 </span>
 
                 {/* Syntax highlighted code line with quiet Linear clickable calls */}

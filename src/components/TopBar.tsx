@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Download,
   FolderOpen,
+  GitCompare,
   History,
   LayoutGrid,
   Loader2,
@@ -37,7 +38,9 @@ interface TopBarProps {
   onOpenSearch: () => void;
   onOpenStacktrace: () => void;
   onOpenPathFinder: () => void;
+  onOpenGitDiff: () => void;
   onOpenExport: () => void;
+  hasActiveGitDiff: boolean;
   onAddNote: () => void;
   onCycleGroupBy: () => void;
   onAutoLayout: () => void;
@@ -63,7 +66,9 @@ export function TopBar({
   onOpenSearch,
   onOpenStacktrace,
   onOpenPathFinder,
+  onOpenGitDiff,
   onOpenExport,
+  hasActiveGitDiff,
   onAddNote,
   onCycleGroupBy,
   onAutoLayout,
@@ -361,6 +366,20 @@ export function TopBar({
         {isLoaded && (
           <>
             <span className="mx-1 h-4 w-px bg-white/[0.08]" />
+            <button
+              type="button"
+              onClick={onOpenGitDiff}
+              title="Modo PR / Git Diff Espacial: visualizar métodos adicionados ou alterados"
+              className={`h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] transition cursor-pointer ${
+                hasActiveGitDiff
+                  ? 'bg-[#E5A93B]/15 text-[#EBC275] border border-[#E5A93B]/35'
+                  : 'text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05]'
+              }`}
+            >
+              <GitCompare className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Diff</span>
+            </button>
+
             <button
               type="button"
               onClick={onOpenPathFinder}

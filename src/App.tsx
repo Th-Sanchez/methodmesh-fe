@@ -8,7 +8,7 @@ import {
   type OnEdgesChange,
   type OnNodesChange,
 } from '@xyflow/react';
-import { AlertCircle, Bug, Loader2, X } from 'lucide-react';
+import { AlertCircle, Bug, GitCompare, Loader2, X } from 'lucide-react';
 import {
   expandMethodGraph,
   fetchHealth,
@@ -32,11 +32,13 @@ import type {
   CanvasFlowNode,
   MethodFlowEdge,
   MethodFlowNode,
+  NodeDiffInfo,
   NodeTraceInfo,
   NoteFlowNode,
 } from './canvas/types';
 import { EntryPointsPanel } from './components/EntryPointsPanel';
 import { ExportFlowModal } from './components/ExportFlowModal';
+import { GitDiffModal } from './components/GitDiffModal';
 import { LeftSidebar } from './components/LeftSidebar';
 import { MethodSearchModal } from './components/MethodSearchModal';
 import { PathFinderModal } from './components/PathFinderModal';
@@ -44,6 +46,7 @@ import { StacktraceModal } from './components/StacktraceModal';
 import { TopBar } from './components/TopBar';
 import { TypeInspectorModal } from './components/TypeInspectorModal';
 import type {
+  GitDiffResponse,
   MethodDetailResponse,
   MethodPathsResponse,
   MethodSummaryDto,
@@ -147,6 +150,7 @@ export function App() {
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isStacktraceOpen, setIsStacktraceOpen] = useState(false);
   const [isPathFinderOpen, setIsPathFinderOpen] = useState(false);
+  const [isGitDiffOpen, setIsGitDiffOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [inspectedTypeFqn, setInspectedTypeFqn] = useState<string | null>(null);
   const [isLiveConnected, setIsLiveConnected] = useState(false);
@@ -179,6 +183,13 @@ export function App() {
     exceptionHeader: string | null;
     matchedCount: number;
     totalFrames: number;
+  } | null>(null);
+  const [diffInfoByNodeId, setDiffInfoByNodeId] = useState<Record<string, NodeDiffInfo>>({});
+  const [activeDiffSummary, setActiveDiffSummary] = useState<{
+    baseRef: string;
+    currentBranch: string | null;
+    changedMethodCount: number;
+    changedFileCount: number;
   } | null>(null);
 
   const nodesRef = useRef<MethodFlowNode[]>(nodes);
@@ -425,6 +436,7 @@ export function App() {
         isExpandingSubgraph: false,
         idePreference: idePreferenceRef.current,
         traceInfo: null,
+        diffInfo: null,
         extraSourceHandleLines: [],
         onExpandTarget: (src, line, tgt, cid, isAsyncEvent) =>
           expandTargetRef.current(src, line, tgt, cid, isAsyncEvent),
@@ -912,6 +924,71 @@ export function App() {
     [restoreCanvasSnapshot],
   );
 
+  const handleApplyGitDiff = useCallback(
+    (result: GitDiffResponse, mode: 'graph-replace' | 'graph-merge' | 'overlay-only') => {
+      setBannerError(null);
+      setBannerNotice(null);
+
+      const nextDiffMap: Record<string, NodeDiffInfo> = {};
+      for (const item of result.changedMethods) {
+        nextDiffMap[item.methodId] = {
+          changeKind: item.changeKind,
+          addedLineCount: item.addedLineCount,
+          deletedLineCount: item.deletedLineCount,
+          addedRelativeLines: item.addedRelativeLines,
+        };
+      }
+      setDiffInfoByNodeId(nextDiffMap);
+      setActiveDiffSummary({
+        baseRef: result.baseRef,
+        currentBranch: result.currentBranch,
+        changedMethodCount: result.changedMethodCount,
+        changedFileCount: result.changedFileCount,
+      });
+
+      if (mode === 'overlay-only') {
+        return;
+      }
+
+      const replaceCanvas = mode === 'graph-replace';
+      const baseNodes = replaceCanvas ? [] : [...nodesRef.current];
+      const baseEdges = replaceCanvas ? [] : [...edgesRef.current];
+
+      for (const item of result.changedMethods) {
+        if (!baseNodes.some((n) => n.id === item.method.id)) {
+          baseNodes.push(createFlowNode(item.method, computeRootNodePosition(baseNodes)));
+        }
+      }
+
+      for (const dto of result.edges) {
+        const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId, {
+          isAsyncEvent: Boolean(dto.isAsyncEvent),
+        });
+        if (!baseEdges.some((e) => e.id === edge.id)) {
+          baseEdges.push(edge);
+        }
+      }
+
+      const laidOut = autoLayoutGraph(baseNodes, baseEdges);
+      setNodes(laidOut);
+      setEdges(baseEdges);
+      if (replaceCanvas) {
+        setNoteNodes([]);
+        setCollapsedNodeIds(new Set());
+        setActiveFlowId(null);
+        setTraceInfoByNodeId({});
+        setActiveTraceSummary(null);
+      }
+      setFitViewNonce((n) => n + 1);
+    },
+    [createFlowNode],
+  );
+
+  const handleClearGitDiff = useCallback(() => {
+    setDiffInfoByNodeId({});
+    setActiveDiffSummary(null);
+  }, []);
+
   const handleSaveFlow = useCallback(
     (name: string) => {
       const projectPath = projectStatusRef.current?.projectPath;
@@ -1243,6 +1320,8 @@ export function App() {
       setActiveFlowId(null);
       setTraceInfoByNodeId({});
       setActiveTraceSummary(null);
+      setDiffInfoByNodeId({});
+      setActiveDiffSummary(null);
 
       const autoSaved = loadAutoSavedCanvas(result.projectPath);
       if (autoSaved && (autoSaved.nodes.length > 0 || (autoSaved.notes?.length ?? 0) > 0)) {
@@ -1338,6 +1417,8 @@ export function App() {
     setActiveFlowId(null);
     setTraceInfoByNodeId({});
     setActiveTraceSummary(null);
+    setDiffInfoByNodeId({});
+    setActiveDiffSummary(null);
     setBannerNotice(null);
   }, []);
 
@@ -1386,6 +1467,7 @@ export function App() {
           isExpandingSubgraph: expandingNodeId === node.id,
           idePreference,
           traceInfo: traceInfoByNodeId[node.id] ?? null,
+          diffInfo: diffInfoByNodeId[node.id] ?? null,
           extraSourceHandleLines: extraHandleLinesByNode.get(node.id) ?? [],
         },
       })),
@@ -1400,6 +1482,7 @@ export function App() {
       expandingNodeId,
       idePreference,
       traceInfoByNodeId,
+      diffInfoByNodeId,
       extraHandleLinesByNode,
     ],
   );
@@ -1487,7 +1570,9 @@ export function App() {
         onOpenSearch={() => setIsSearchOpen(true)}
         onOpenStacktrace={() => setIsStacktraceOpen(true)}
         onOpenPathFinder={() => setIsPathFinderOpen(true)}
+        onOpenGitDiff={() => setIsGitDiffOpen(true)}
         onOpenExport={() => setIsExportOpen(true)}
+        hasActiveGitDiff={activeDiffSummary !== null}
         onAddNote={handleAddNote}
         onCycleGroupBy={handleCycleGroupBy}
         onAutoLayout={handleAutoLayout}
@@ -1544,7 +1629,30 @@ export function App() {
         </div>
       )}
 
-      {!bannerError && !activeTraceSummary && bannerNotice && (
+      {!bannerError && !activeTraceSummary && activeDiffSummary && (
+        <div className="shrink-0 border-b border-[#E5A93B]/25 bg-[#17140E] px-4 py-1.5 text-[12px] text-[#E3E4E8] flex items-center justify-between gap-3 z-20">
+          <div className="flex items-center gap-2 min-w-0">
+            <GitCompare className="h-3.5 w-3.5 shrink-0 text-[#E5A93B]" />
+            <span className="font-mono text-[11.5px] text-[#EBC275] truncate">
+              PR / Diff vs {activeDiffSummary.baseRef}
+              {activeDiffSummary.currentBranch ? ` (${activeDiffSummary.currentBranch})` : ''}
+            </span>
+            <span className="text-[#5C6066]">·</span>
+            <span className="font-mono text-[11px] text-[#8A8F98] shrink-0 tabular-nums">
+              {activeDiffSummary.changedMethodCount} métodos em {activeDiffSummary.changedFileCount} arquivos
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleClearGitDiff}
+            className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
+          >
+            Limpar diff
+          </button>
+        </div>
+      )}
+
+      {!bannerError && !activeTraceSummary && !activeDiffSummary && bannerNotice && (
         <div className="shrink-0 border-b border-[#5E6AD2]/25 bg-[#11131C] px-4 py-1.5 text-[12px] text-[#C8CBD0] flex items-center justify-between gap-3 z-20">
           <span className="truncate">{bannerNotice}</span>
           <button
@@ -1629,6 +1737,13 @@ export function App() {
         hasExistingNodes={decoratedNodes.length > 0}
         onClose={() => setIsPathFinderOpen(false)}
         onApplyPaths={handleApplyPaths}
+      />
+
+      <GitDiffModal
+        isOpen={isGitDiffOpen}
+        hasExistingNodes={decoratedNodes.length > 0}
+        onClose={() => setIsGitDiffOpen(false)}
+        onApplyDiff={handleApplyGitDiff}
       />
 
       <ExportFlowModal
