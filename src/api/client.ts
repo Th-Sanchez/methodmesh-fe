@@ -7,6 +7,7 @@ import type {
   ProjectLoadResponse,
   ProjectStatusResponse,
   StacktraceResolveResponse,
+  TypeDetailResponse,
 } from '../types/api';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
@@ -120,4 +121,13 @@ export function resolveStacktrace(stacktrace: string): Promise<StacktraceResolve
     method: 'POST',
     body: JSON.stringify({ stacktrace }),
   });
+}
+
+export function getTypeDetail(fqn: string): Promise<TypeDetailResponse> {
+  const searchParams = new URLSearchParams({ fqn });
+  return requestJson<TypeDetailResponse>(`/api/types?${searchParams.toString()}`);
+}
+
+export function getProjectEventsUrl(): string {
+  return `${API_BASE_URL}/api/project/events`;
 }

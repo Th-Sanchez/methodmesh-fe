@@ -4,7 +4,7 @@ import type { MethodFlowNode } from '../canvas/types';
 import type { MethodSummaryDto } from '../types/api';
 import type { SavedFlow } from '../utils/canvasStorage';
 import type { IdePreference } from '../utils/ideLinks';
-import { getTypeRoleMeta, splitHttpRoute } from '../utils/typeBadges';
+import { getEntryPointTag, getTypeRoleMeta } from '../utils/typeBadges';
 
 interface LeftSidebarProps {
   entryPoints: MethodSummaryDto[];
@@ -231,7 +231,7 @@ export function LeftSidebar({
             <ul className="space-y-0.5">
               {filteredEntryPoints.map((ep) => {
                 const role = getTypeRoleMeta(ep.typeKind, ep.typeAnnotations);
-                const route = splitHttpRoute(ep.httpRoute);
+                const epTag = getEntryPointTag(ep.entryPointKind, ep.httpRoute);
                 const isOpen = openIdSet.has(ep.id);
                 const isActive = activeNodeId === ep.id;
 
@@ -253,9 +253,12 @@ export function LeftSidebar({
                         className="h-1.5 w-1.5 rounded-full shrink-0"
                         style={{ backgroundColor: role.dotColor }}
                       />
-                      {route && (
-                        <span className="font-mono text-[10px] text-[#5C6066] w-8 shrink-0">
-                          {route.verb}
+                      {epTag && (
+                        <span
+                          className="font-mono text-[10px] w-9 shrink-0"
+                          style={{ color: epTag.color }}
+                        >
+                          {epTag.label}
                         </span>
                       )}
                       <span className="truncate text-[12px] font-medium">
@@ -336,7 +339,7 @@ export function LeftSidebar({
         >
           IDE: <span className="text-[#8A8F98]">{idePreference === 'vscode' ? 'VS Code' : 'IntelliJ'}</span>
         </button>
-        <span>v1.1</span>
+        <span>v1.2</span>
       </div>
     </aside>
   );

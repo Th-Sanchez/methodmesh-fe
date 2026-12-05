@@ -8,6 +8,7 @@ export interface PersistedEdge {
   relativeLine: number;
   target: string;
   isStacktrace?: boolean;
+  isAsyncEvent?: boolean;
 }
 
 export interface CanvasSnapshot {

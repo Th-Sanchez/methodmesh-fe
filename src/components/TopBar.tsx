@@ -22,6 +22,7 @@ interface TopBarProps {
   isLoadingProject: boolean;
   isReloading: boolean;
   apiOnline: boolean;
+  isLiveConnected: boolean;
   hasCanvasNodes: boolean;
   isSidebarOpen: boolean;
   onToggleSidebar: () => void;
@@ -42,6 +43,7 @@ export function TopBar({
   isLoadingProject,
   isReloading,
   apiOnline,
+  isLiveConnected,
   hasCanvasNodes,
   isSidebarOpen,
   onToggleSidebar,
@@ -130,13 +132,24 @@ export function TopBar({
               className="flex items-center gap-2 px-2.5 h-full text-[12px] text-[#E3E4E8] cursor-pointer"
             >
               <span
+                title={
+                  !apiOnline
+                    ? 'API offline'
+                    : isLiveConnected
+                      ? 'File watcher ativo (live reload)'
+                      : isLoaded
+                        ? 'Projeto carregado'
+                        : 'Nenhum projeto carregado'
+                }
                 className="h-1.5 w-1.5 rounded-full shrink-0"
                 style={{
                   backgroundColor: !apiOnline
                     ? '#E5484D'
-                    : isLoaded
-                      ? '#5E6AD2'
-                      : '#52555E',
+                    : isLiveConnected && isLoaded
+                      ? '#46A758'
+                      : isLoaded
+                        ? '#5E6AD2'
+                        : '#52555E',
                 }}
               />
               {isLoadingProject ? (

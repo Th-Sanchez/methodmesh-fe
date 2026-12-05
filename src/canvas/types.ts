@@ -26,16 +26,19 @@ export interface MethodNodeData extends Record<string, unknown> {
     relativeLine: number,
     targetMethodId: string,
     callId: string,
+    isAsyncEvent?: boolean,
   ) => void;
   onExpandMultipleTargets: (
     sourceMethodId: string,
     relativeLine: number,
     targetMethodIds: string[],
     callId: string,
+    isAsyncEvent?: boolean,
   ) => void;
   onExpandCaller: (targetMethodId: string, callerMethodId: string) => void;
   onExpandAllCallers: (targetMethodId: string, callerMethodIds: string[]) => void;
   onAutoExpand: (methodId: string, maxDepth: number) => void;
+  onInspectType: (typeFqn: string) => void;
   onOpenInIde: (filePath: string, line: number) => void;
   onToggleCollapse: (methodId: string) => void;
   onCloseNode: (methodId: string) => void;
@@ -50,6 +53,7 @@ export interface CallEdgeData extends Record<string, unknown> {
   relativeLine: number;
   callExpression?: string;
   isStacktrace?: boolean;
+  isAsyncEvent?: boolean;
 }
 
 export type MethodFlowEdge = Edge<CallEdgeData>;

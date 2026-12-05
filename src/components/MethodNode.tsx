@@ -8,6 +8,7 @@ import {
 import type { ThemedToken } from 'shiki/core';
 import {
   ArrowLeft,
+  Braces,
   ChevronsRight,
   ExternalLink,
   Loader2,
@@ -20,11 +21,18 @@ import type { MethodFlowNode } from '../canvas/types';
 import type { OutgoingCallDto } from '../types/api';
 import { buildLineSegments } from '../utils/lineSegments';
 import { tokenizeJavaSource } from '../utils/shikiHighlighter';
-import { getTypeRoleMeta, shortenPackage } from '../utils/typeBadges';
+import { getEffectBadgeClasses, getTypeRoleMeta, shortenPackage } from '../utils/typeBadges';
 
 function getCallTooltip(call: OutgoingCallDto): string {
   const first = call.resolvedTargets[0];
   switch (call.resolutionKind) {
+    case 'EVENT_LISTENER':
+      if (call.resolvedTargets.length > 1) {
+        return `${call.resolvedTargets.length} listeners de evento — clique para escolher`;
+      }
+      return first
+        ? `Evento → ${first.className} (${first.packageName})`
+        : `Abrir listener de evento`;
     case 'INTERFACE_SINGLE_IMPL':
       return first
         ? `Interface → ${first.className} (${first.packageName})`
@@ -58,6 +66,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
     onExpandCaller,
     onExpandAllCallers,
     onAutoExpand,
+    onInspectType,
     onOpenInIde,
     onToggleCollapse,
     onCloseNode,
@@ -71,6 +80,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
   const [activeMultiCall, setActiveMultiCall] = useState<OutgoingCallDto | null>(null);
   const [callersOpen, setCallersOpen] = useState(false);
   const [expandMenuOpen, setExpandMenuOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
 
   const pickerRef = useRef<HTMLDivElement>(null);
   const callersRef = useRef<HTMLDivElement>(null);
@@ -112,6 +122,10 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
 
   const hasOutgoingProjectCalls = projectCallsByLine.size > 0;
   const incomingCallers = method.incomingCallers ?? [];
+  const effectBadges = method.effectBadges ?? [];
+  const classFields = method.classFields ?? [];
+  const referencedTypes = method.referencedTypes ?? [];
+  const hasClassContext = classFields.length > 0 || referencedTypes.length > 0;
 
   useEffect(() => {
     let cancelled = false;
@@ -127,7 +141,15 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
 
   useEffect(() => {
     updateNodeInternals(id);
-  }, [id, tokensByLine, isCollapsed, method.sourceCode, allSourceHandleLines, updateNodeInternals]);
+  }, [
+    id,
+    tokensByLine,
+    isCollapsed,
+    contextOpen,
+    method.sourceCode,
+    allSourceHandleLines,
+    updateNodeInternals,
+  ]);
 
   useEffect(() => {
     if (!activeMultiCall && !callersOpen && !expandMenuOpen) {
@@ -158,7 +180,11 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
   const targetIdeLine = traceInfo?.fileLine ?? method.startLine;
 
   const handleCallClick = (call: OutgoingCallDto) => {
-    if (call.resolutionKind === 'INTERFACE_MULTI_IMPL' && call.resolvedTargets.length > 1) {
+    const isAsyncEvent = call.resolutionKind === 'EVENT_LISTENER';
+    if (
+      (call.resolutionKind === 'INTERFACE_MULTI_IMPL' || isAsyncEvent) &&
+      call.resolvedTargets.length > 1
+    ) {
       setActiveMultiCall((prev) => (prev?.callId === call.callId ? null : call));
       return;
     }
@@ -167,7 +193,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
       return;
     }
     setActiveMultiCall(null);
-    onExpandTarget(method.id, call.relativeLine, target.methodId, call.callId);
+    onExpandTarget(method.id, call.relativeLine, target.methodId, call.callId, isAsyncEvent);
   };
 
   const borderClass = traceInfo?.isOriginFrame
@@ -232,6 +258,19 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
           >
             {subtitle}
           </p>
+
+          {effectBadges.length > 0 && (
+            <div className="mt-1.5 pl-3.5 flex flex-wrap items-center gap-1">
+              {effectBadges.map((badge) => (
+                <span
+                  key={badge}
+                  className={`rounded border px-1.5 py-0.2 font-mono text-[9.5px] leading-[15px] ${getEffectBadgeClasses(badge)}`}
+                >
+                  {badge}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Quiet Monochrome Header Actions */}
@@ -387,6 +426,31 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
             </div>
           )}
 
+          {/* Class Context & Referenced Types Drawer Toggle */}
+          <button
+            type="button"
+            title={
+              hasClassContext
+                ? 'Contexto da classe (campos e tipos referenciados)'
+                : `Inspecionar tipo ${method.className}`
+            }
+            onClick={(e) => {
+              e.stopPropagation();
+              if (hasClassContext) {
+                setContextOpen((prev) => !prev);
+              } else {
+                onInspectType(method.declaringTypeFqn);
+              }
+            }}
+            className={`nodrag rounded p-1 transition cursor-pointer ${
+              contextOpen
+                ? 'bg-white/[0.08] text-[#F7F8F8]'
+                : 'text-[#6E727B] hover:bg-white/[0.06] hover:text-[#F7F8F8]'
+            }`}
+          >
+            <Braces className="h-3.5 w-3.5" />
+          </button>
+
           {/* Open in IDE */}
           <button
             type="button"
@@ -445,6 +509,83 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
             />
           ))}
       </div>
+
+      {/* Collapsible Class Context Panel (Fields & Referenced Project Types) */}
+      {!isCollapsed && contextOpen && hasClassContext && (
+        <div className="nodrag nowheel border-b border-white/[0.06] bg-[#111216] px-3.5 py-2.5 space-y-2.5 text-[11.5px]">
+          {classFields.length > 0 && (
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#5C6066]">
+                  Campos de {method.className} ({classFields.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onInspectType(method.declaringTypeFqn)}
+                  className="font-mono text-[10px] text-[#8B90F7] hover:underline cursor-pointer"
+                >
+                  Ver classe completa
+                </button>
+              </div>
+              <div className="max-h-28 overflow-y-auto space-y-0.5 font-mono text-[11px]">
+                {classFields.map((field) => (
+                  <div
+                    key={field.name}
+                    className="flex items-center gap-1.5 text-[#8A8F98] truncate"
+                  >
+                    {field.modifiers.length > 0 && (
+                      <span className="text-[#52555E] shrink-0">
+                        {field.modifiers.join(' ')}
+                      </span>
+                    )}
+                    {field.isProjectType && field.typeFqn ? (
+                      <button
+                        type="button"
+                        onClick={() => onInspectType(field.typeFqn!)}
+                        title={`Inspecionar ${field.typeFqn}`}
+                        className="text-[#8B90F7] underline decoration-[#5E6AD2]/50 underline-offset-2 hover:decoration-[#8B90F7] cursor-pointer shrink-0"
+                      >
+                        {field.typeName}
+                      </button>
+                    ) : (
+                      <span className="text-[#A1A6B0] shrink-0">{field.typeName}</span>
+                    )}
+                    <span className="text-[#E3E4E8] truncate">{field.name}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {referencedTypes.length > 0 && (
+            <div>
+              <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#5C6066] mb-1">
+                Tipos do projeto ({referencedTypes.length})
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {referencedTypes.map((refType) => {
+                  const typeRole = getTypeRoleMeta(refType.kind, refType.annotations);
+                  return (
+                    <button
+                      key={refType.fqn}
+                      type="button"
+                      title={`Inspecionar ${refType.fqn}`}
+                      onClick={() => onInspectType(refType.fqn)}
+                      className="inline-flex items-center gap-1.5 rounded border border-white/[0.08] bg-[#16171B] px-2 py-0.5 font-mono text-[10.5px] text-[#D0D4DC] hover:border-[#5E6AD2]/60 hover:text-[#F7F8F8] transition cursor-pointer"
+                    >
+                      <span
+                        className="h-1.5 w-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: typeRole.dotColor }}
+                      />
+                      <span>{refType.simpleName}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Body */}
       {isCollapsed ? (
@@ -528,6 +669,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
                       const isMulti =
                         call.resolutionKind === 'INTERFACE_MULTI_IMPL' &&
                         call.resolvedTargets.length > 1;
+                      const isEvent = call.resolutionKind === 'EVENT_LISTENER';
 
                       return (
                         <button
@@ -539,11 +681,15 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
                             handleCallClick(call);
                           }}
                           className={`nodrag inline-flex items-center gap-1 rounded-[3px] px-0.5 -mx-0.5 transition cursor-pointer underline underline-offset-[3px] ${
-                            isExpanded
-                              ? 'decoration-[#5E6AD2] bg-[#5E6AD2]/15 hover:bg-[#5E6AD2]/25'
-                              : isMulti
-                                ? 'decoration-[#E5A93B]/65 hover:decoration-[#E5A93B] hover:bg-white/[0.06]'
-                                : 'decoration-white/25 hover:decoration-[#5E6AD2] hover:bg-white/[0.06]'
+                            isEvent
+                              ? isExpanded
+                                ? 'decoration-dashed decoration-[#9D7CD8] bg-[#9D7CD8]/15 hover:bg-[#9D7CD8]/25'
+                                : 'decoration-dashed decoration-[#9D7CD8]/75 hover:decoration-[#9D7CD8] hover:bg-white/[0.06]'
+                              : isExpanded
+                                ? 'decoration-[#5E6AD2] bg-[#5E6AD2]/15 hover:bg-[#5E6AD2]/25'
+                                : isMulti
+                                  ? 'decoration-[#E5A93B]/65 hover:decoration-[#E5A93B] hover:bg-white/[0.06]'
+                                  : 'decoration-white/25 hover:decoration-[#5E6AD2] hover:bg-white/[0.06]'
                           }`}
                           style={{ color: seg.color }}
                         >
@@ -582,7 +728,10 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
                   >
                     <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-1.5">
                       <span className="text-[11px] font-medium text-[#8A8F98]">
-                        {activeMultiCall.resolvedTargets.length} Implementations
+                        {activeMultiCall.resolvedTargets.length}{' '}
+                        {activeMultiCall.resolutionKind === 'EVENT_LISTENER'
+                          ? 'Event Listeners'
+                          : 'Implementations'}
                       </span>
                       <button
                         type="button"
@@ -606,6 +755,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
                                 activeMultiCall.relativeLine,
                                 target.methodId,
                                 activeMultiCall.callId,
+                                activeMultiCall.resolutionKind === 'EVENT_LISTENER',
                               );
                               setActiveMultiCall(null);
                             }}
@@ -639,6 +789,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
                             activeMultiCall.relativeLine,
                             activeMultiCall.resolvedTargets.map((t) => t.methodId),
                             activeMultiCall.callId,
+                            activeMultiCall.resolutionKind === 'EVENT_LISTENER',
                           );
                           setActiveMultiCall(null);
                         }}

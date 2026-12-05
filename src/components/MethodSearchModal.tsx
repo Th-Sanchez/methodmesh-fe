@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Search } from 'lucide-react';
 import { searchMethods } from '../api/client';
 import type { MethodSummaryDto } from '../types/api';
-import { getTypeRoleMeta, shortenPackage } from '../utils/typeBadges';
+import { getEntryPointTag, getTypeRoleMeta, shortenPackage } from '../utils/typeBadges';
 
 interface MethodSearchModalProps {
   isOpen: boolean;
@@ -180,6 +180,9 @@ export function MethodSearchModal({
 
           {results.map((method, idx) => {
             const role = getTypeRoleMeta(method.typeKind, method.typeAnnotations);
+            const epTag = !method.httpRoute
+              ? getEntryPointTag(method.entryPointKind, null)
+              : null;
             const isSelected = idx === selectedIndex;
 
             return (
@@ -205,11 +208,18 @@ export function MethodSearchModal({
                     <span className="text-[#5C6066]">#</span>
                     <span className="text-[#C8CBD0]">{method.signature}</span>
                   </span>
-                  {method.httpRoute && (
+                  {method.httpRoute ? (
                     <span className="rounded border border-white/[0.07] bg-[#1C1D22] px-1.5 py-0.5 font-mono text-[10.5px] text-[#A1A6B0] shrink-0">
                       {method.httpRoute}
                     </span>
-                  )}
+                  ) : epTag ? (
+                    <span
+                      className="rounded border border-white/[0.07] bg-[#1C1D22] px-1.5 py-0.5 font-mono text-[10px] shrink-0"
+                      style={{ color: epTag.color }}
+                    >
+                      {epTag.label}
+                    </span>
+                  ) : null}
                 </div>
 
                 <span className="font-mono text-[11px] text-[#5C6066] shrink-0 tabular-nums">

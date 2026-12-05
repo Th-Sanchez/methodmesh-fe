@@ -1,10 +1,20 @@
 export type TypeKind = 'CLASS' | 'INTERFACE' | 'RECORD' | 'ENUM' | 'ANNOTATION';
 
+export type EntryPointKind =
+  | 'HTTP'
+  | 'MAIN'
+  | 'EVENT'
+  | 'SCHEDULED'
+  | 'KAFKA'
+  | 'RABBIT'
+  | 'NONE';
+
 export type ResolutionKind =
   | 'DIRECT'
   | 'INTERFACE_SINGLE_IMPL'
   | 'INTERFACE_MULTI_IMPL'
   | 'INTERFACE_NO_IMPL'
+  | 'EVENT_LISTENER'
   | 'EXTERNAL'
   | 'UNRESOLVED';
 
@@ -31,9 +41,11 @@ export interface MethodSummaryDto {
   returnType: string;
   isConstructor: boolean;
   isEntryPoint: boolean;
+  entryPointKind: EntryPointKind;
   httpRoute: string | null;
   typeKind: TypeKind;
   typeAnnotations: string[];
+  effectBadges: string[];
   filePath: string;
   startLine: number;
   endLine: number;
@@ -82,6 +94,51 @@ export interface OutgoingCallDto {
   isProjectCode: boolean;
 }
 
+export interface ClassFieldDto {
+  name: string;
+  typeName: string;
+  typeFqn: string | null;
+  modifiers: string[];
+  annotations: string[];
+  isProjectType: boolean;
+}
+
+export interface TypeSummaryDto {
+  fqn: string;
+  simpleName: string;
+  packageName: string;
+  kind: TypeKind;
+  annotations: string[];
+  filePath: string;
+  startLine: number;
+  endLine: number;
+}
+
+export interface TypeDetailResponse {
+  fqn: string;
+  simpleName: string;
+  packageName: string;
+  kind: TypeKind;
+  isAbstract: boolean;
+  filePath: string;
+  startLine: number;
+  endLine: number;
+  annotations: string[];
+  superClass: string | null;
+  interfaces: string[];
+  fields: ClassFieldDto[];
+  methods: MethodSummaryDto[];
+  sourceCode: string;
+}
+
+export interface ProjectReloadEventDto {
+  projectName: string;
+  projectPath: string;
+  indexedAt: string;
+  stats: ProjectStatsDto;
+  changedFiles: string[];
+}
+
 export interface MethodDetailResponse {
   id: string;
   declaringTypeFqn: string;
@@ -92,16 +149,20 @@ export interface MethodDetailResponse {
   returnType: string;
   isConstructor: boolean;
   isEntryPoint: boolean;
+  entryPointKind: EntryPointKind;
   httpRoute: string | null;
   typeKind: TypeKind;
   typeAnnotations: string[];
   annotations: string[];
+  effectBadges: string[];
   filePath: string;
   startLine: number;
   endLine: number;
   sourceCode: string;
   outgoingCalls: OutgoingCallDto[];
   incomingCallers: MethodSummaryDto[];
+  classFields: ClassFieldDto[];
+  referencedTypes: TypeSummaryDto[];
 }
 
 export interface ApiErrorResponse {
@@ -115,6 +176,7 @@ export interface ExpandedEdgeDto {
   sourceMethodId: string;
   relativeLine: number;
   targetMethodId: string;
+  isAsyncEvent?: boolean;
 }
 
 export interface MethodExpandResponse {

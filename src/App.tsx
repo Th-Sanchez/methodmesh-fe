@@ -12,6 +12,7 @@ import {
   expandMethodGraph,
   fetchHealth,
   getMethodDetail,
+  getProjectEventsUrl,
   getProjectStatus,
   loadProject,
   reloadProject,
@@ -31,9 +32,11 @@ import { LeftSidebar } from './components/LeftSidebar';
 import { MethodSearchModal } from './components/MethodSearchModal';
 import { StacktraceModal } from './components/StacktraceModal';
 import { TopBar } from './components/TopBar';
+import { TypeInspectorModal } from './components/TypeInspectorModal';
 import type {
   MethodDetailResponse,
   MethodSummaryDto,
+  ProjectReloadEventDto,
   ProjectStatusResponse,
   StacktraceResolveResponse,
 } from './types/api';
@@ -58,11 +61,12 @@ function buildEdge(
   sourceMethodId: string,
   relativeLine: number,
   targetMethodId: string,
-  isStacktrace = false,
+  options: { isStacktrace?: boolean; isAsyncEvent?: boolean } = {},
 ): MethodFlowEdge {
+  const { isStacktrace = false, isAsyncEvent = false } = options;
   const edgeId = `${sourceMethodId}::line-${relativeLine}::${targetMethodId}`;
-  const defaultColor = isStacktrace ? '#A83B40' : '#3A3D45';
-  const markerColor = isStacktrace ? '#C9474D' : '#4A4D56';
+  const defaultColor = isStacktrace ? '#A83B40' : isAsyncEvent ? '#8867C6' : '#3A3D45';
+  const markerColor = isStacktrace ? '#C9474D' : isAsyncEvent ? '#9D7CD8' : '#4A4D56';
 
   return {
     id: edgeId,
@@ -80,16 +84,21 @@ function buildEdge(
     style: {
       stroke: defaultColor,
       strokeWidth: isStacktrace ? 1.75 : 1.5,
+      strokeDasharray: isAsyncEvent ? '5 4' : undefined,
     },
     data: {
       relativeLine,
       isStacktrace,
+      isAsyncEvent,
     },
   };
 }
 
-function findCallerCallLines(caller: MethodDetailResponse, targetMethodId: string): number[] {
-  const lines = new Set<number>();
+function findCallerCallMatches(
+  caller: MethodDetailResponse,
+  targetMethodId: string,
+): Array<{ relativeLine: number; isAsyncEvent: boolean }> {
+  const byLine = new Map<number, boolean>();
   for (const call of caller.outgoingCalls) {
     if (!call.isProjectCode) {
       continue;
@@ -98,10 +107,16 @@ function findCallerCallLines(caller: MethodDetailResponse, targetMethodId: strin
       call.targetMethodId === targetMethodId ||
       call.resolvedTargets.some((t) => t.methodId === targetMethodId);
     if (matchesTarget) {
-      lines.add(call.relativeLine);
+      const isEvent = call.resolutionKind === 'EVENT_LISTENER';
+      byLine.set(call.relativeLine, (byLine.get(call.relativeLine) ?? false) || isEvent);
     }
   }
-  return lines.size > 0 ? [...lines].sort((a, b) => a - b) : [1];
+  if (byLine.size === 0) {
+    return [{ relativeLine: 1, isAsyncEvent: false }];
+  }
+  return [...byLine.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([relativeLine, isAsyncEvent]) => ({ relativeLine, isAsyncEvent }));
 }
 
 export function App() {
@@ -117,6 +132,8 @@ export function App() {
   const [isReloading, setIsReloading] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isStacktraceOpen, setIsStacktraceOpen] = useState(false);
+  const [inspectedTypeFqn, setInspectedTypeFqn] = useState<string | null>(null);
+  const [isLiveConnected, setIsLiveConnected] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
@@ -266,7 +283,13 @@ export function App() {
   }, []);
 
   const expandTargetRef = useRef<
-    (sourceMethodId: string, relativeLine: number, targetMethodId: string, callId: string) => void
+    (
+      sourceMethodId: string,
+      relativeLine: number,
+      targetMethodId: string,
+      callId: string,
+      isAsyncEvent?: boolean,
+    ) => void
   >(() => {});
   const expandMultipleRef = useRef<
     (
@@ -274,6 +297,7 @@ export function App() {
       relativeLine: number,
       targetMethodIds: string[],
       callId: string,
+      isAsyncEvent?: boolean,
     ) => void
   >(() => {});
   const expandCallerRef = useRef<(targetMethodId: string, callerMethodId: string) => void>(
@@ -301,12 +325,14 @@ export function App() {
         idePreference: idePreferenceRef.current,
         traceInfo: null,
         extraSourceHandleLines: [],
-        onExpandTarget: (src, line, tgt, cid) => expandTargetRef.current(src, line, tgt, cid),
-        onExpandMultipleTargets: (src, line, tgts, cid) =>
-          expandMultipleRef.current(src, line, tgts, cid),
+        onExpandTarget: (src, line, tgt, cid, isAsyncEvent) =>
+          expandTargetRef.current(src, line, tgt, cid, isAsyncEvent),
+        onExpandMultipleTargets: (src, line, tgts, cid, isAsyncEvent) =>
+          expandMultipleRef.current(src, line, tgts, cid, isAsyncEvent),
         onExpandCaller: (tgt, caller) => expandCallerRef.current(tgt, caller),
         onExpandAllCallers: (tgt, callers) => expandAllCallersRef.current(tgt, callers),
         onAutoExpand: (mid, depth) => autoExpandRef.current(mid, depth),
+        onInspectType: (fqn) => setInspectedTypeFqn(fqn),
         onOpenInIde: handleOpenInIde,
         onToggleCollapse: handleToggleCollapse,
         onCloseNode: handleCloseNode,
@@ -324,10 +350,11 @@ export function App() {
       relativeLine: number,
       targetMethodId: string,
       callId: string,
+      isAsyncEvent = false,
     ) => {
       setBannerError(null);
 
-      const nextEdge = buildEdge(sourceMethodId, relativeLine, targetMethodId);
+      const nextEdge = buildEdge(sourceMethodId, relativeLine, targetMethodId, { isAsyncEvent });
       setEdges((prev) => (prev.some((e) => e.id === nextEdge.id) ? prev : [...prev, nextEdge]));
 
       const existingNode = nodesRef.current.find((n) => n.id === targetMethodId);
@@ -369,6 +396,7 @@ export function App() {
       relativeLine: number,
       targetMethodIds: string[],
       callId: string,
+      isAsyncEvent = false,
     ) => {
       setBannerError(null);
       const loadingKey = `${sourceMethodId}::${callId}`;
@@ -383,7 +411,7 @@ export function App() {
         setEdges((prev) => {
           const next = [...prev];
           for (const targetId of targetMethodIds) {
-            const edge = buildEdge(sourceMethodId, relativeLine, targetId);
+            const edge = buildEdge(sourceMethodId, relativeLine, targetId, { isAsyncEvent });
             if (!next.some((e) => e.id === edge.id)) {
               next.push(edge);
             }
@@ -434,12 +462,14 @@ export function App() {
           ? existingCaller.data.method
           : await getMethodDetail(callerMethodId);
 
-        const callLines = findCallerCallLines(callerDetail, targetMethodId);
+        const callMatches = findCallerCallMatches(callerDetail, targetMethodId);
 
         setEdges((prev) => {
           const next = [...prev];
-          for (const relativeLine of callLines) {
-            const edge = buildEdge(callerDetail.id, relativeLine, targetMethodId);
+          for (const match of callMatches) {
+            const edge = buildEdge(callerDetail.id, match.relativeLine, targetMethodId, {
+              isAsyncEvent: match.isAsyncEvent,
+            });
             if (!next.some((e) => e.id === edge.id)) {
               next.push(edge);
             }
@@ -493,9 +523,11 @@ export function App() {
         setEdges((prev) => {
           const next = [...prev];
           for (const caller of allCallerDetails) {
-            const lines = findCallerCallLines(caller, targetMethodId);
-            for (const relativeLine of lines) {
-              const edge = buildEdge(caller.id, relativeLine, targetMethodId);
+            const matches = findCallerCallMatches(caller, targetMethodId);
+            for (const match of matches) {
+              const edge = buildEdge(caller.id, match.relativeLine, targetMethodId, {
+                isAsyncEvent: match.isAsyncEvent,
+              });
               if (!next.some((e) => e.id === edge.id)) {
                 next.push(edge);
               }
@@ -546,7 +578,9 @@ export function App() {
 
         const nextEdges = [...edgesRef.current];
         for (const dto of response.edges) {
-          const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId);
+          const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId, {
+            isAsyncEvent: Boolean(dto.isAsyncEvent),
+          });
           if (!nextEdges.some((e) => e.id === edge.id)) {
             nextEdges.push(edge);
           }
@@ -579,11 +613,11 @@ export function App() {
     [createFlowNode, pulseNodeHighlight],
   );
 
-  expandTargetRef.current = (src, line, tgt, cid) => {
-    void handleExpandTarget(src, line, tgt, cid);
+  expandTargetRef.current = (src, line, tgt, cid, isAsyncEvent) => {
+    void handleExpandTarget(src, line, tgt, cid, isAsyncEvent);
   };
-  expandMultipleRef.current = (src, line, tgts, cid) => {
-    void handleExpandMultipleTargets(src, line, tgts, cid);
+  expandMultipleRef.current = (src, line, tgts, cid, isAsyncEvent) => {
+    void handleExpandMultipleTargets(src, line, tgts, cid, isAsyncEvent);
   };
   expandCallerRef.current = (tgt, caller) => {
     void handleExpandCaller(tgt, caller);
@@ -631,7 +665,10 @@ export function App() {
           if (!validIds.has(pe.source) || !validIds.has(pe.target)) {
             continue;
           }
-          const edge = buildEdge(pe.source, pe.relativeLine, pe.target, Boolean(pe.isStacktrace));
+          const edge = buildEdge(pe.source, pe.relativeLine, pe.target, {
+            isStacktrace: Boolean(pe.isStacktrace),
+            isAsyncEvent: Boolean(pe.isAsyncEvent),
+          });
           if (!restoredEdges.some((e) => e.id === edge.id)) {
             restoredEdges.push(edge);
           }
@@ -703,6 +740,7 @@ export function App() {
         relativeLine: e.data?.relativeLine ?? 1,
         target: e.target,
         isStacktrace: e.data?.isStacktrace,
+        isAsyncEvent: e.data?.isAsyncEvent,
       })),
       collapsedNodeIds: [...collapsedNodeIds],
       updatedAt: new Date().toISOString(),
@@ -786,7 +824,9 @@ export function App() {
       }
 
       for (const dto of result.edges) {
-        const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId, true);
+        const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId, {
+          isStacktrace: true,
+        });
         const existingIdx = baseEdges.findIndex((e) => e.id === edge.id);
         if (existingIdx >= 0) {
           baseEdges[existingIdx] = edge;
@@ -823,7 +863,10 @@ export function App() {
     setEdges((prev) =>
       prev.map((edge) =>
         edge.data?.isStacktrace
-          ? buildEdge(edge.source, edge.data.relativeLine, edge.target, false)
+          ? buildEdge(edge.source, edge.data.relativeLine, edge.target, {
+              isStacktrace: false,
+              isAsyncEvent: edge.data.isAsyncEvent,
+            })
           : edge,
       ),
     );
@@ -868,6 +911,95 @@ export function App() {
     void hydrateFromBackend();
   }, [hydrateFromBackend]);
 
+  // Live reload via backend File Watcher SSE stream
+  useEffect(() => {
+    if (!apiOnline || !projectStatus?.loaded) {
+      setIsLiveConnected(false);
+      return;
+    }
+
+    const eventSource = new EventSource(getProjectEventsUrl());
+
+    eventSource.addEventListener('connected', () => {
+      setIsLiveConnected(true);
+    });
+
+    eventSource.addEventListener('project-reloaded', (rawEvent) => {
+      void (async () => {
+        try {
+          const payload = JSON.parse((rawEvent as MessageEvent<string>).data) as ProjectReloadEventDto;
+          setProjectStatus((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  projectName: payload.projectName,
+                  projectPath: payload.projectPath,
+                  indexedAt: payload.indexedAt,
+                  stats: payload.stats,
+                }
+              : prev,
+          );
+
+          const epResponse = await searchMethods({ onlyEntryPoints: true, limit: 150 });
+          setEntryPoints(epResponse.methods);
+
+          const openIds = nodesRef.current.map((n) => n.id);
+          if (openIds.length > 0) {
+            const refreshedEntries = await Promise.all(
+              openIds.map(async (id) => {
+                try {
+                  return await getMethodDetail(id);
+                } catch {
+                  return null;
+                }
+              }),
+            );
+            const refreshedMap = new Map(
+              refreshedEntries
+                .filter((m): m is MethodDetailResponse => m !== null)
+                .map((m) => [m.id, m]),
+            );
+
+            setNodes((prev) =>
+              prev
+                .filter((n) => refreshedMap.has(n.id))
+                .map((n) => ({
+                  ...n,
+                  data: {
+                    ...n.data,
+                    method: refreshedMap.get(n.id)!,
+                  },
+                })),
+            );
+            setEdges((prev) =>
+              prev.filter((e) => refreshedMap.has(e.source) && refreshedMap.has(e.target)),
+            );
+          }
+
+          const changedCount = payload.changedFiles?.length ?? 0;
+          if (changedCount > 0) {
+            const fileLabel =
+              changedCount === 1
+                ? payload.changedFiles[0].split('/').pop()
+                : `${changedCount} arquivos`;
+            setBannerNotice(`Live reload: ${fileLabel} atualizado no índice.`);
+          }
+        } catch {
+          // Ignore malformed SSE payloads
+        }
+      })();
+    });
+
+    eventSource.onerror = () => {
+      setIsLiveConnected(false);
+    };
+
+    return () => {
+      setIsLiveConnected(false);
+      eventSource.close();
+    };
+  }, [apiOnline, projectStatus?.loaded, projectStatus?.projectPath]);
+
   // Auto-save current canvas per project (debounced)
   useEffect(() => {
     if (isInitializing || isHydratingCanvasRef.current) {
@@ -892,6 +1024,7 @@ export function App() {
           relativeLine: e.data?.relativeLine ?? 1,
           target: e.target,
           isStacktrace: e.data?.isStacktrace,
+          isAsyncEvent: e.data?.isAsyncEvent,
         })),
         collapsedNodeIds: [...collapsedNodeIds],
         updatedAt: new Date().toISOString(),
@@ -1113,7 +1246,11 @@ export function App() {
         (edge.source === hoveredNodeId || edge.target === hoveredNodeId);
 
       const isActive = matchesCallLine || matchesNode;
-      const activeColor = edge.data?.isStacktrace ? '#E5484D' : '#5E6AD2';
+      const activeColor = edge.data?.isStacktrace
+        ? '#E5484D'
+        : edge.data?.isAsyncEvent
+          ? '#9D7CD8'
+          : '#5E6AD2';
       const strokeColor = isActive ? activeColor : '#26282F';
 
       return {
@@ -1148,6 +1285,7 @@ export function App() {
         isLoadingProject={isLoadingProject}
         isReloading={isReloading}
         apiOnline={apiOnline}
+        isLiveConnected={isLiveConnected}
         hasCanvasNodes={decoratedNodes.length > 0}
         isSidebarOpen={isSidebarOpen}
         onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
@@ -1287,6 +1425,15 @@ export function App() {
         hasExistingNodes={decoratedNodes.length > 0}
         onClose={() => setIsStacktraceOpen(false)}
         onApplyStacktrace={handleApplyStacktrace}
+      />
+
+      <TypeInspectorModal
+        typeFqn={inspectedTypeFqn}
+        idePreference={idePreference}
+        onClose={() => setInspectedTypeFqn(null)}
+        onSelectType={(fqn) => setInspectedTypeFqn(fqn)}
+        onOpenMethodOnCanvas={(method) => void handleOpenRootMethod(method)}
+        onOpenInIde={handleOpenInIde}
       />
     </div>
   );
