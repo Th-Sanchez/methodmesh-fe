@@ -1,11 +1,15 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import {
+  ChevronDown,
   FolderOpen,
   History,
+  LayoutGrid,
   Loader2,
-  Network,
+  Maximize2,
+  PanelLeft,
   RefreshCw,
   Search,
+  Trash2,
 } from 'lucide-react';
 import type { ProjectStatusResponse } from '../types/api';
 
@@ -17,9 +21,15 @@ interface TopBarProps {
   isLoadingProject: boolean;
   isReloading: boolean;
   apiOnline: boolean;
+  hasCanvasNodes: boolean;
+  isSidebarOpen: boolean;
+  onToggleSidebar: () => void;
   onLoadProject: (path: string) => void;
   onReloadProject: () => void;
   onOpenSearch: () => void;
+  onAutoLayout: () => void;
+  onFitView: () => void;
+  onClearCanvas: () => void;
 }
 
 export function TopBar({
@@ -30,157 +40,275 @@ export function TopBar({
   isLoadingProject,
   isReloading,
   apiOnline,
+  hasCanvasNodes,
+  isSidebarOpen,
+  onToggleSidebar,
   onLoadProject,
   onReloadProject,
   onOpenSearch,
+  onAutoLayout,
+  onFitView,
+  onClearCanvas,
 }: TopBarProps) {
-  const [showRecent, setShowRecent] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const switcherRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const handleOutsideClick = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setShowRecent(false);
+    if (!switcherOpen) {
+      return;
+    }
+    window.setTimeout(() => inputRef.current?.focus(), 10);
+    const handleOutside = (event: MouseEvent) => {
+      if (switcherRef.current && !switcherRef.current.contains(event.target as Node)) {
+        setSwitcherOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleOutsideClick);
-    return () => document.removeEventListener('mousedown', handleOutsideClick);
-  }, []);
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setSwitcherOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleEsc);
+    };
+  }, [switcherOpen]);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!projectPathInput.trim() || isLoadingProject) {
       return;
     }
-    setShowRecent(false);
+    setSwitcherOpen(false);
     onLoadProject(projectPathInput.trim());
   };
 
   const isLoaded = Boolean(projectStatus?.loaded);
 
   return (
-    <header className="h-14 shrink-0 border-b border-slate-800 bg-slate-900/95 px-4 flex items-center gap-4 z-30">
-      {/* Brand */}
-      <div className="flex items-center gap-2.5 shrink-0">
-        <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-500/15 border border-indigo-500/30 text-indigo-400">
-          <Network className="h-4 w-4" />
-        </div>
-        <div className="leading-tight">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-semibold tracking-tight text-slate-100">MethodMesh</span>
-            <span
-              title={apiOnline ? 'methodmesh-api online' : 'methodmesh-api inacessível'}
-              className={`h-2 w-2 rounded-full ${apiOnline ? 'bg-emerald-400' : 'bg-rose-500'}`}
+    <header className="h-11 shrink-0 border-b border-white/[0.07] bg-[#0C0D0F] px-3 flex items-center justify-between gap-3 z-30 select-none">
+      {/* Left: Brand + Workspace Switcher Pill */}
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="flex items-center gap-2 pr-1">
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 16 16"
+            fill="none"
+            className="text-[#F7F8F8] shrink-0"
+            aria-hidden="true"
+          >
+            <circle cx="3.5" cy="4" r="1.75" stroke="currentColor" strokeWidth="1.35" />
+            <circle cx="12.5" cy="4" r="1.75" stroke="currentColor" strokeWidth="1.35" />
+            <circle cx="12.5" cy="12" r="1.75" stroke="currentColor" strokeWidth="1.35" />
+            <path
+              d="M5.25 4H10.75M4.75 5.25L11.25 10.75"
+              stroke="currentColor"
+              strokeWidth="1.25"
+              strokeLinecap="round"
             />
-          </div>
-          <span className="text-[11px] text-slate-400 block">Java Spatial Explorer</span>
+          </svg>
+          <span className="text-[13px] font-semibold tracking-[-0.015em] text-[#F7F8F8]">
+            MethodMesh
+          </span>
         </div>
-      </div>
 
-      {/* Project Loader Form */}
-      <div ref={dropdownRef} className="relative flex-1 max-w-2xl">
-        <form onSubmit={handleSubmit} className="flex items-center gap-2">
-          <div className="relative flex-1">
-            <FolderOpen className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-            <input
-              type="text"
-              value={projectPathInput}
-              onChange={(e) => onProjectPathChange(e.target.value)}
-              onFocus={() => {
-                if (recentProjects.length > 0) {
-                  setShowRecent(true);
-                }
-              }}
-              placeholder="Caminho absoluto do projeto Java (ex: C:\Users\...\meu-projeto)"
-              className="w-full rounded-lg border border-slate-700/80 bg-slate-950/90 py-1.5 pl-9 pr-9 text-xs text-slate-100 placeholder:text-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-            />
-            {recentProjects.length > 0 && (
+        <span className="h-4 w-px bg-white/[0.08]" />
+
+        {/* Compact Workspace Selector Pill */}
+        <div ref={switcherRef} className="relative">
+          <div className="flex items-center rounded-md border border-white/[0.08] bg-[#141518] hover:border-white/[0.14] transition h-7">
+            <button
+              type="button"
+              onClick={() => setSwitcherOpen((prev) => !prev)}
+              className="flex items-center gap-2 px-2.5 h-full text-[12px] text-[#E3E4E8] cursor-pointer"
+            >
+              <span
+                className="h-1.5 w-1.5 rounded-full shrink-0"
+                style={{
+                  backgroundColor: !apiOnline
+                    ? '#E5484D'
+                    : isLoaded
+                      ? '#5E6AD2'
+                      : '#52555E',
+                }}
+              />
+              {isLoadingProject ? (
+                <span className="inline-flex items-center gap-1.5 text-[#8A8F98]">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Indexando...
+                </span>
+              ) : isLoaded && projectStatus ? (
+                <>
+                  <span className="font-medium text-[#F7F8F8] max-w-[160px] truncate">
+                    {projectStatus.projectName}
+                  </span>
+                  {projectStatus.stats && (
+                    <>
+                      <span className="text-[#52555E]">·</span>
+                      <span className="font-mono text-[11px] text-[#8A8F98] tabular-nums hidden sm:inline">
+                        {projectStatus.stats.methodCount.toLocaleString('en-US')} methods
+                      </span>
+                    </>
+                  )}
+                </>
+              ) : (
+                <span className="text-[#8A8F98]">Abrir projeto...</span>
+              )}
+              <ChevronDown className="h-3 w-3 text-[#6E727B]" />
+            </button>
+
+            {isLoaded && (
               <button
                 type="button"
-                title="Projetos recentes"
-                onClick={() => setShowRecent((prev) => !prev)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+                onClick={onReloadProject}
+                disabled={isReloading}
+                title="Reindexar projeto do disco"
+                className="h-full border-l border-white/[0.07] px-2 text-[#6E727B] hover:text-[#F7F8F8] hover:bg-white/[0.04] transition disabled:opacity-40 cursor-pointer rounded-r-md"
               >
-                <History className="h-3.5 w-3.5" />
+                <RefreshCw className={`h-3 w-3 ${isReloading ? 'animate-spin' : ''}`} />
               </button>
             )}
           </div>
 
-          <button
-            type="submit"
-            disabled={isLoadingProject || !projectPathInput.trim()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shrink-0"
-          >
-            {isLoadingProject ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Indexando...
-              </>
-            ) : (
-              'Carregar'
-            )}
-          </button>
-        </form>
-
-        {showRecent && recentProjects.length > 0 && (
-          <div className="absolute left-0 right-24 top-full mt-1.5 rounded-lg border border-slate-700/90 bg-slate-900 shadow-2xl overflow-hidden z-50">
-            <div className="border-b border-slate-800 px-3 py-1.5 text-[11px] font-medium text-slate-400">
-              Projetos recentes
-            </div>
-            <ul className="max-h-56 overflow-y-auto py-1">
-              {recentProjects.map((path) => (
-                <li key={path}>
+          {/* Workspace Switcher Popover */}
+          {switcherOpen && (
+            <div className="absolute left-0 top-full mt-1.5 w-[460px] max-w-[90vw] rounded-lg border border-white/[0.1] bg-[#141518] shadow-[0_20px_56px_rgba(0,0,0,0.75)] overflow-hidden z-50">
+              <form onSubmit={handleSubmit} className="p-3 border-b border-white/[0.07]">
+                <label className="block text-[11px] font-medium text-[#8A8F98] mb-1.5">
+                  Caminho do projeto Java local
+                </label>
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1">
+                    <FolderOpen className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-[#5C6066]" />
+                    <input
+                      ref={inputRef}
+                      type="text"
+                      value={projectPathInput}
+                      onChange={(e) => onProjectPathChange(e.target.value)}
+                      placeholder="C:\Users\...\meu-projeto-java"
+                      className="w-full h-8 rounded-md border border-white/[0.09] bg-[#0C0D0F] pl-8 pr-2.5 font-mono text-[11.5px] text-[#F7F8F8] placeholder:text-[#52555E] focus:border-[#5E6AD2] focus:outline-none"
+                    />
+                  </div>
                   <button
-                    type="button"
-                    onClick={() => {
-                      onProjectPathChange(path);
-                      setShowRecent(false);
-                      onLoadProject(path);
-                    }}
-                    className="w-full px-3 py-2 text-left text-xs text-slate-200 hover:bg-slate-800 flex items-center gap-2 truncate cursor-pointer"
+                    type="submit"
+                    disabled={isLoadingProject || !projectPathInput.trim()}
+                    className="h-8 rounded-md bg-[#5E6AD2] px-3 text-[12px] font-medium text-white hover:bg-[#6E7BF2] transition disabled:opacity-45 cursor-pointer shrink-0"
                   >
-                    <History className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-                    <span className="truncate font-mono">{path}</span>
+                    Carregar
                   </button>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
+                </div>
+              </form>
+
+              {recentProjects.length > 0 && (
+                <div className="py-1.5">
+                  <div className="px-3 py-1 text-[10px] font-medium uppercase tracking-[0.06em] text-[#5C6066]">
+                    Projetos recentes
+                  </div>
+                  <ul className="max-h-52 overflow-y-auto">
+                    {recentProjects.map((path) => {
+                      const isCurrent =
+                        projectStatus?.projectPath?.toLowerCase() === path.toLowerCase();
+                      return (
+                        <li key={path}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onProjectPathChange(path);
+                              setSwitcherOpen(false);
+                              onLoadProject(path);
+                            }}
+                            className="w-full px-3 py-1.5 text-left hover:bg-white/[0.04] transition flex items-center justify-between gap-2 cursor-pointer"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <History className="h-3 w-3 shrink-0 text-[#5C6066]" />
+                              <span className="font-mono text-[11.5px] text-[#C8CBD0] truncate">
+                                {path}
+                              </span>
+                            </div>
+                            {isCurrent && (
+                              <span className="h-1.5 w-1.5 rounded-full bg-[#5E6AD2] shrink-0" />
+                            )}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
 
-      {/* Loaded Project Stats + Actions */}
-      <div className="ml-auto flex items-center gap-2.5 shrink-0">
-        {isLoaded && projectStatus?.stats && (
+      {/* Right: Quiet Monochrome Canvas Controls + Search Trigger */}
+      <div className="flex items-center gap-1 shrink-0">
+        {isLoaded && (
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            title={isSidebarOpen ? 'Ocultar barra lateral' : 'Mostrar barra lateral'}
+            className={`h-7 w-7 inline-flex items-center justify-center rounded-md transition cursor-pointer ${
+              isSidebarOpen
+                ? 'bg-white/[0.06] text-[#F7F8F8]'
+                : 'text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05]'
+            }`}
+          >
+            <PanelLeft className="h-3.5 w-3.5" />
+          </button>
+        )}
+
+        {hasCanvasNodes && (
           <>
-            <div className="hidden xl:flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-2.5 py-1 text-[11px] text-slate-300">
-              <span className="font-semibold text-indigo-300">{projectStatus.projectName}</span>
-              <span className="text-slate-600">·</span>
-              <span>{projectStatus.stats.typeCount} tipos</span>
-              <span className="text-slate-600">·</span>
-              <span>{projectStatus.stats.methodCount} métodos</span>
-            </div>
+            <span className="mx-1 h-4 w-px bg-white/[0.08]" />
 
             <button
               type="button"
-              onClick={onReloadProject}
-              disabled={isReloading}
-              title="Reindexar projeto do disco"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs text-slate-200 transition hover:bg-slate-700 disabled:opacity-50 cursor-pointer"
+              onClick={onAutoLayout}
+              title="Organizar nós da esquerda para a direita"
+              className="h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition cursor-pointer"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${isReloading ? 'animate-spin' : ''}`} />
-              <span className="hidden md:inline">Recarregar</span>
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Organizar</span>
             </button>
 
             <button
               type="button"
-              onClick={onOpenSearch}
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs text-slate-200 transition hover:border-indigo-500/60 hover:bg-slate-700/80 cursor-pointer"
+              onClick={onFitView}
+              title="Enquadrar todos os nós"
+              className="h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition cursor-pointer"
             >
-              <Search className="h-3.5 w-3.5 text-slate-400" />
-              <span>Buscar método...</span>
-              <kbd className="rounded border border-slate-600 bg-slate-900 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-                Ctrl+K
+              <Maximize2 className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Enquadrar</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onClearCanvas}
+              title="Limpar canvas"
+              className="h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition cursor-pointer"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span className="hidden md:inline">Limpar</span>
+            </button>
+          </>
+        )}
+
+        {isLoaded && (
+          <>
+            <span className="mx-1 h-4 w-px bg-white/[0.08]" />
+            <button
+              type="button"
+              onClick={onOpenSearch}
+              className="h-7 inline-flex items-center gap-2 rounded-md border border-white/[0.08] bg-[#141518] px-2.5 text-[12px] text-[#8A8F98] hover:text-[#F7F8F8] hover:border-white/[0.15] transition cursor-pointer"
+            >
+              <Search className="h-3 w-3 text-[#6E727B]" />
+              <span className="hidden sm:inline">Search...</span>
+              <kbd className="rounded border border-white/[0.08] bg-white/[0.04] px-1 py-0.2 font-mono text-[10px] text-[#8A8F98]">
+                Ctrl K
               </kbd>
             </button>
           </>

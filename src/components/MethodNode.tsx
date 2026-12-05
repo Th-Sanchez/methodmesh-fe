@@ -6,34 +6,25 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import type { ThemedToken } from 'shiki/core';
-import {
-  ArrowUpRight,
-  ChevronDown,
-  ChevronUp,
-  GitBranch,
-  Layers,
-  Loader2,
-  Scissors,
-  X,
-} from 'lucide-react';
+import { Loader2, Minus, Plus, Scissors, X } from 'lucide-react';
 import type { MethodFlowNode } from '../canvas/types';
 import type { OutgoingCallDto } from '../types/api';
 import { buildLineSegments } from '../utils/lineSegments';
 import { tokenizeJavaSource } from '../utils/shikiHighlighter';
-import { getTypeRoleBadge } from '../utils/typeBadges';
+import { getTypeRoleMeta, shortenPackage } from '../utils/typeBadges';
 
 function getCallTooltip(call: OutgoingCallDto): string {
   const first = call.resolvedTargets[0];
   switch (call.resolutionKind) {
     case 'INTERFACE_SINGLE_IMPL':
       return first
-        ? `Interface → Implementação: ${first.className} (${first.packageName})`
+        ? `Interface → ${first.className} (${first.packageName})`
         : `Abrir ${call.methodName}`;
     case 'INTERFACE_MULTI_IMPL':
-      return `Interface com ${call.resolvedTargets.length} implementações — clique para escolher`;
+      return `${call.resolvedTargets.length} implementações — clique para escolher`;
     case 'INTERFACE_NO_IMPL':
       return first
-        ? `Interface sem implementação concreta (ex: Spring Data) — abrir ${first.className}`
+        ? `Interface (${first.className}) — abrir definição`
         : `Abrir interface ${call.methodName}`;
     default:
       return first ? `Abrir ${first.className}#${call.methodName}` : `Abrir ${call.methodName}`;
@@ -115,11 +106,10 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [activeMultiCall]);
 
-  const badge = getTypeRoleBadge(method.typeKind, method.typeAnnotations);
-  const totalProjectCalls = useMemo(
-    () => method.outgoingCalls.filter((c) => c.isProjectCode && c.resolvedTargets.length > 0).length,
-    [method.outgoingCalls],
-  );
+  const role = getTypeRoleMeta(method.typeKind, method.typeAnnotations);
+  const subtitle = method.httpRoute
+    ? `${method.httpRoute} · L${method.startLine}–${method.endLine}`
+    : `${method.declaringTypeFqn} · L${method.startLine}–${method.endLine}`;
 
   const handleCallClick = (call: OutgoingCallDto) => {
     if (call.resolutionKind === 'INTERFACE_MULTI_IMPL' && call.resolvedTargets.length > 1) {
@@ -141,74 +131,58 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
         onHoverNode(null);
         onHoverCallLine(method.id, null);
       }}
-      className={`relative w-max min-w-[440px] max-w-[820px] rounded-xl border bg-[#0d1117] shadow-2xl transition-shadow ${
+      className={`relative w-max min-w-[420px] max-w-[780px] rounded-lg border bg-[#101114] transition-colors ${
         isHighlighted
-          ? 'border-indigo-400 ring-2 ring-indigo-500/60 shadow-indigo-500/25'
+          ? 'border-[#5E6AD2]/85 shadow-[0_0_0_1px_rgba(94,106,210,0.45),0_16px_44px_rgba(0,0,0,0.72)]'
           : selected
-            ? 'border-indigo-500/80 shadow-indigo-950/40'
-            : 'border-slate-700/90 hover:border-slate-600'
+            ? 'border-white/[0.18] shadow-[0_16px_44px_rgba(0,0,0,0.7)]'
+            : 'border-white/[0.08] hover:border-white/[0.14] shadow-[0_14px_36px_rgba(0,0,0,0.58)]'
       }`}
     >
       {/* Header (with incoming target handle on the left) */}
       <div
-        className={`relative border-slate-800 bg-slate-900/95 px-3.5 py-2.5 flex items-start justify-between gap-3 ${
-          isCollapsed ? 'rounded-xl' : 'rounded-t-xl border-b'
+        className={`relative bg-[#141519] px-3.5 py-2.5 flex items-start justify-between gap-4 ${
+          isCollapsed ? 'rounded-lg' : 'rounded-t-lg border-b border-white/[0.06]'
         }`}
       >
         <Handle
           type="target"
           position={Position.Left}
           id="header"
-          className="!h-3 !w-3 !-left-[7px] !border-2 !border-slate-900 !bg-indigo-400"
+          className="!h-2 !w-2 !-left-[5px] !border !border-[#141519] !bg-[#5E6AD2]"
         />
 
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2">
             <span
-              className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide ${badge.className}`}
-            >
-              {badge.label}
-            </span>
-            <span className="font-mono text-xs font-semibold text-slate-100">
+              title={role.label}
+              className="h-1.5 w-1.5 rounded-full shrink-0"
+              style={{ backgroundColor: role.dotColor }}
+            />
+            <span className="font-mono text-[12.5px] font-medium text-[#F7F8F8] tracking-[-0.01em] truncate max-w-[620px]">
               {method.className}
-              <span className="text-slate-500">#</span>
-              <span className="text-indigo-300">{method.signature}</span>
+              <span className="text-[#5C6066]">#</span>
+              <span>{method.signature}</span>
             </span>
-            {method.httpRoute && (
-              <span className="rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
-                {method.httpRoute}
-              </span>
-            )}
           </div>
 
-          <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-400 font-mono">
-            <span className="truncate max-w-[500px]" title={method.filePath}>
-              {method.filePath}
-            </span>
-            <span className="text-slate-600">·</span>
-            <span className="shrink-0">
-              L{method.startLine}–{method.endLine}
-            </span>
-            {totalProjectCalls > 0 && (
-              <>
-                <span className="text-slate-600">·</span>
-                <span className="shrink-0 text-indigo-300/90">
-                  {totalProjectCalls} {totalProjectCalls === 1 ? 'chamada' : 'chamadas'}
-                </span>
-              </>
-            )}
-          </div>
+          <p
+            className="mt-0.5 pl-3.5 font-mono text-[11px] text-[#6E727B] truncate max-w-[620px] tabular-nums"
+            title={method.filePath}
+          >
+            {subtitle}
+          </p>
         </div>
 
-        {/* Header Actions */}
-        <div className="flex items-center gap-1 shrink-0">
+        {/* Quiet Monochrome Header Actions */}
+        <div className="flex items-center gap-0.5 shrink-0 pt-0.5">
           <button
             type="button"
             title={isCollapsed ? 'Expandir código' : 'Colapsar código'}
             onClick={() => onToggleCollapse(method.id)}
-            className="nodrag rounded-md p-1 text-slate-400 transition hover:bg-slate-800 hover:text-slate-100 cursor-pointer"
+            className="nodrag rounded p-1 text-[#6E727B] hover:bg-white/[0.06] hover:text-[#F7F8F8] transition cursor-pointer"
           >
-            {isCollapsed ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronUp className="h-3.5 w-3.5" />}
+            {isCollapsed ? <Plus className="h-3.5 w-3.5" /> : <Minus className="h-3.5 w-3.5" />}
           </button>
 
           {hasChildNodes && (
@@ -216,7 +190,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
               type="button"
               title="Fechar subárvore (descendentes deste nó)"
               onClick={() => onCloseSubtree(method.id)}
-              className="nodrag rounded-md p-1 text-slate-400 transition hover:bg-amber-500/15 hover:text-amber-300 cursor-pointer"
+              className="nodrag rounded p-1 text-[#6E727B] hover:bg-white/[0.06] hover:text-[#F7F8F8] transition cursor-pointer"
             >
               <Scissors className="h-3.5 w-3.5" />
             </button>
@@ -226,13 +200,13 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
             type="button"
             title="Fechar nó"
             onClick={() => onCloseNode(method.id)}
-            className="nodrag rounded-md p-1 text-slate-400 transition hover:bg-rose-500/15 hover:text-rose-300 cursor-pointer"
+            className="nodrag rounded p-1 text-[#6E727B] hover:bg-white/[0.06] hover:text-[#F7F8F8] transition cursor-pointer"
           >
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
 
-        {/* When collapsed, keep all outgoing source handles anchored to the header's right edge so edges stay attached */}
+        {/* Keep outgoing source handles attached to header right edge when collapsed */}
         {isCollapsed &&
           linesWithProjectCalls.map((relativeLine) => (
             <Handle
@@ -241,23 +215,22 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
               position={Position.Right}
               id={`line-${relativeLine}`}
               style={{ top: '50%' }}
-              className="!h-2.5 !w-2.5 !-right-[6px] !border-2 !border-slate-900 !bg-indigo-400"
+              className="!h-2 !w-2 !-right-[5px] !border !border-[#141519] !bg-[#5E6AD2]"
             />
           ))}
       </div>
 
-      {/* Collapsed compact footer hint */}
+      {/* Body */}
       {isCollapsed ? (
         <button
           type="button"
           onClick={() => onToggleCollapse(method.id)}
-          className="nodrag w-full rounded-b-xl border-t border-slate-800/80 bg-[#0d1117] px-3.5 py-1.5 text-left text-[11px] text-slate-400 hover:text-slate-200 transition cursor-pointer"
+          className="nodrag w-full rounded-b-lg border-t border-white/[0.05] bg-[#0D0E11] px-3.5 py-1.5 text-left font-mono text-[11px] text-[#5C6066] hover:text-[#A1A6B0] transition cursor-pointer"
         >
-          {rawLines.length} linhas ocultas — clique para expandir
+          {rawLines.length} lines collapsed — click to expand
         </button>
       ) : (
-        /* Code Body — rendered line-by-line with exact source Handles on lines that have outgoing project calls */
-        <div className="py-2 font-mono text-[12px] leading-[22px] select-text">
+        <div className="rounded-b-lg bg-[#0D0E11] py-2 font-mono text-[12px] leading-[22px] select-text">
           {rawLines.map((rawLine, lineIdx) => {
             const relativeLine = lineIdx + 1;
             const fileLineNumber = method.startLine + lineIdx;
@@ -285,15 +258,19 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
                   }
                 }}
                 className={`relative flex items-start pr-5 transition-colors ${
-                  hasProjectCalls ? 'hover:bg-indigo-500/8' : 'hover:bg-slate-800/30'
+                  hasExpandedCallOnLine
+                    ? 'bg-[#5E6AD2]/[0.07] hover:bg-[#5E6AD2]/[0.11]'
+                    : hasProjectCalls
+                      ? 'hover:bg-white/[0.03]'
+                      : 'hover:bg-white/[0.015]'
                 }`}
               >
                 {/* Line number gutter */}
-                <span className="w-11 shrink-0 select-none pr-3 text-right text-[11px] text-slate-600">
+                <span className="w-10 shrink-0 select-none pr-3 text-right text-[11px] text-[#464952] tabular-nums">
                   {fileLineNumber}
                 </span>
 
-                {/* Syntax highlighted code line with clickable call buttons */}
+                {/* Syntax highlighted code line with quiet Linear clickable calls */}
                 <div className="flex-1 whitespace-pre-wrap break-words pr-2">
                   {segments.length === 0 ? (
                     '\u00A0'
@@ -325,26 +302,18 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
                             e.stopPropagation();
                             handleCallClick(call);
                           }}
-                          className={`nodrag inline-flex items-center gap-0.5 rounded px-0.5 -mx-0.5 transition cursor-pointer underline decoration-dotted underline-offset-3 ${
+                          className={`nodrag inline-flex items-center gap-1 rounded-[3px] px-0.5 -mx-0.5 transition cursor-pointer underline underline-offset-[3px] ${
                             isExpanded
-                              ? 'bg-emerald-500/18 decoration-emerald-400/80 hover:bg-emerald-500/28'
+                              ? 'decoration-[#5E6AD2] bg-[#5E6AD2]/15 hover:bg-[#5E6AD2]/25'
                               : isMulti
-                                ? 'bg-amber-500/15 decoration-amber-400/80 hover:bg-amber-500/25'
-                                : 'bg-indigo-500/15 decoration-indigo-400/80 hover:bg-indigo-500/30'
+                                ? 'decoration-[#E5A93B]/65 hover:decoration-[#E5A93B] hover:bg-white/[0.06]'
+                                : 'decoration-white/25 hover:decoration-[#5E6AD2] hover:bg-white/[0.06]'
                           }`}
                           style={{ color: seg.color }}
                         >
                           <span>{seg.text}</span>
-                          {isLoadingThis ? (
-                            <Loader2 className="h-2.5 w-2.5 animate-spin text-indigo-300 shrink-0" />
-                          ) : isMulti ? (
-                            <GitBranch className="h-2.5 w-2.5 text-amber-300 shrink-0" />
-                          ) : (
-                            <ArrowUpRight
-                              className={`h-2.5 w-2.5 shrink-0 ${
-                                isExpanded ? 'text-emerald-300' : 'text-indigo-300'
-                              }`}
-                            />
+                          {isLoadingThis && (
+                            <Loader2 className="h-2.5 w-2.5 animate-spin text-[#8B90F7] shrink-0" />
                           )}
                         </button>
                       );
@@ -352,40 +321,39 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
                   )}
                 </div>
 
-                {/* Exact per-line source handle on the right edge */}
+                {/* Exact per-line source handle dot on the right edge */}
                 {hasProjectCalls && (
                   <Handle
                     type="source"
                     position={Position.Right}
                     id={`line-${relativeLine}`}
                     style={{ top: '50%' }}
-                    className={`!h-2.5 !w-2.5 !-right-[6px] !border-2 !border-[#0d1117] transition-colors ${
-                      hasExpandedCallOnLine ? '!bg-emerald-400' : '!bg-indigo-400'
+                    className={`!h-2 !w-2 !-right-[5px] !border !border-[#0D0E11] transition-colors ${
+                      hasExpandedCallOnLine ? '!bg-[#5E6AD2]' : '!bg-[#4A4D56]'
                     }`}
                   />
                 )}
 
-                {/* Multi-implementation picker popover anchored to this line */}
+                {/* Linear-style Monochrome Multi-Implementation Popover */}
                 {isPickerOnThisLine && activeMultiCall && (
                   <div
                     ref={pickerRef}
-                    className="nodrag nowheel absolute right-3 top-full z-50 mt-1 w-72 rounded-lg border border-amber-500/40 bg-slate-900 shadow-2xl overflow-hidden"
+                    className="nodrag nowheel absolute left-10 top-full z-50 mt-1 w-64 rounded-lg border border-white/[0.1] bg-[#16171B] shadow-[0_18px_48px_rgba(0,0,0,0.78)] overflow-hidden font-sans"
                   >
-                    <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950/70 px-3 py-2">
-                      <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-300">
-                        <Layers className="h-3.5 w-3.5" />
-                        <span>Escolher implementação ({activeMultiCall.resolvedTargets.length})</span>
-                      </div>
+                    <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-1.5">
+                      <span className="text-[11px] font-medium text-[#8A8F98]">
+                        {activeMultiCall.resolvedTargets.length} Implementations
+                      </span>
                       <button
                         type="button"
                         onClick={() => setActiveMultiCall(null)}
-                        className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+                        className="rounded p-0.5 text-[#5C6066] hover:text-[#F7F8F8] hover:bg-white/[0.06] cursor-pointer"
                       >
                         <X className="h-3 w-3" />
                       </button>
                     </div>
 
-                    <div className="max-h-52 overflow-y-auto divide-y divide-slate-800/70">
+                    <div className="max-h-52 overflow-y-auto py-1">
                       {activeMultiCall.resolvedTargets.map((target) => {
                         const alreadyOpen = expandedSet.has(target.methodId);
                         return (
@@ -401,27 +369,28 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
                               );
                               setActiveMultiCall(null);
                             }}
-                            className="w-full px-3 py-2 text-left hover:bg-slate-800/80 transition flex items-center justify-between gap-2 cursor-pointer"
+                            className="w-full px-3 py-1.5 text-left hover:bg-white/[0.05] transition flex items-center justify-between gap-2 cursor-pointer"
                           >
-                            <div className="min-w-0">
-                              <p className="font-mono text-xs font-medium text-slate-100 truncate">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className="h-1.5 w-1.5 rounded-full shrink-0"
+                                style={{
+                                  backgroundColor: alreadyOpen ? '#5E6AD2' : '#8A8F98',
+                                }}
+                              />
+                              <span className="font-mono text-[11.5px] text-[#E3E4E8] truncate">
                                 {target.className}
-                              </p>
-                              <p className="font-mono text-[10px] text-slate-400 truncate">
-                                {target.packageName}
-                              </p>
-                            </div>
-                            {alreadyOpen && (
-                              <span className="shrink-0 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] text-emerald-300">
-                                aberta
                               </span>
-                            )}
+                            </div>
+                            <span className="font-mono text-[10px] text-[#5C6066] shrink-0">
+                              {alreadyOpen ? 'open' : shortenPackage(target.packageName)}
+                            </span>
                           </button>
                         );
                       })}
                     </div>
 
-                    <div className="border-t border-slate-800 bg-slate-950/60 p-2">
+                    <div className="border-t border-white/[0.07] p-1.5 bg-[#121316]">
                       <button
                         type="button"
                         onClick={() => {
@@ -433,9 +402,9 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
                           );
                           setActiveMultiCall(null);
                         }}
-                        className="w-full rounded-md bg-amber-500/20 border border-amber-500/30 py-1.5 text-[11px] font-medium text-amber-200 hover:bg-amber-500/30 transition cursor-pointer"
+                        className="w-full rounded-md bg-white/[0.06] hover:bg-white/[0.1] py-1 text-[11.5px] font-medium text-[#E3E4E8] transition cursor-pointer"
                       >
-                        Abrir todas ({activeMultiCall.resolvedTargets.length})
+                        Open all ({activeMultiCall.resolvedTargets.length})
                       </button>
                     </div>
                   </div>

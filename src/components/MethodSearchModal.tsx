@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { CornerDownLeft, Loader2, Search, Sparkles, X } from 'lucide-react';
+import { Loader2, Search } from 'lucide-react';
 import { searchMethods } from '../api/client';
 import type { MethodSummaryDto } from '../types/api';
-import { getTypeRoleBadge } from '../utils/typeBadges';
+import { getTypeRoleMeta, shortenPackage } from '../utils/typeBadges';
 
 interface MethodSearchModalProps {
   isOpen: boolean;
@@ -63,7 +63,7 @@ export function MethodSearchModal({
           setIsLoading(false);
         }
       }
-    }, 120);
+    }, 100);
 
     return () => {
       cancelled = true;
@@ -104,81 +104,82 @@ export function MethodSearchModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/75 backdrop-blur-xs pt-20 px-4"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 backdrop-blur-[2px] pt-[13vh] px-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
         }
       }}
     >
-      <div className="w-full max-w-2xl rounded-xl border border-slate-700/90 bg-slate-900 shadow-2xl overflow-hidden">
-        {/* Search Input */}
-        <div className="flex items-center gap-3 border-b border-slate-800 px-4 py-3">
-          <Search className="h-4 w-4 shrink-0 text-slate-400" />
+      <div className="w-full max-w-[580px] rounded-xl border border-white/[0.1] bg-[#141518] shadow-[0_24px_64px_rgba(0,0,0,0.78)] overflow-hidden">
+        {/* Search Input Row */}
+        <div className="flex items-center gap-3 border-b border-white/[0.07] px-4 h-12">
+          <Search className="h-4 w-4 shrink-0 text-[#6E727B]" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filtrar por classe, método, pacote ou rota HTTP (ex: AuthController login)..."
-            className="flex-1 bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
+            placeholder="Type a class, method, or route..."
+            className="flex-1 bg-transparent text-[13px] text-[#F7F8F8] placeholder:text-[#5C6066] focus:outline-none"
           />
-          {isLoading && <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />}
+          {isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-[#8A8F98]" />}
           <button
             type="button"
             onClick={onClose}
-            className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200 cursor-pointer"
+            className="rounded border border-white/[0.08] bg-[#1C1D22] px-1.5 py-0.5 font-mono text-[10px] text-[#8A8F98] hover:text-[#F7F8F8] cursor-pointer"
           >
-            <X className="h-4 w-4" />
+            ESC
           </button>
         </div>
 
-        {/* Filter Pills */}
-        <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 bg-slate-950/40 px-4 py-2 text-xs">
-          <div className="flex items-center gap-2">
+        {/* Minimal Flat Segmented Tabs */}
+        <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-2 text-[12px]">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               onClick={() => setOnlyEntryPoints(false)}
               className={`rounded-md px-2.5 py-1 font-medium transition cursor-pointer ${
                 !onlyEntryPoints
-                  ? 'bg-indigo-600/25 text-indigo-200 border border-indigo-500/40'
-                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                  ? 'bg-[#22242A] text-[#F7F8F8]'
+                  : 'text-[#8A8F98] hover:text-[#E3E4E8]'
               }`}
             >
-              Todos os métodos
+              All methods
             </button>
             <button
               type="button"
               onClick={() => setOnlyEntryPoints(true)}
-              className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 font-medium transition cursor-pointer ${
+              className={`rounded-md px-2.5 py-1 font-medium transition cursor-pointer ${
                 onlyEntryPoints
-                  ? 'bg-emerald-600/20 text-emerald-200 border border-emerald-500/40'
-                  : 'text-slate-400 hover:text-slate-200 border border-transparent'
+                  ? 'bg-[#22242A] text-[#F7F8F8]'
+                  : 'text-[#8A8F98] hover:text-[#E3E4E8]'
               }`}
             >
-              <Sparkles className="h-3 w-3" />
-              Pontos de entrada ({entryPointCount})
+              Entry points ({entryPointCount})
             </button>
           </div>
-          <span className="text-[11px] text-slate-500">
-            {totalMatches} {totalMatches === 1 ? 'resultado' : 'resultados'}
+          <span className="font-mono text-[11px] text-[#5C6066] tabular-nums pr-1">
+            {totalMatches}
           </span>
         </div>
 
-        {/* Results */}
-        <div className="max-h-96 overflow-y-auto divide-y divide-slate-800/60">
+        {/* Compact 38px Result Rows */}
+        <div className="max-h-[340px] overflow-y-auto py-1">
           {error && (
-            <div className="p-4 text-xs text-rose-300 bg-rose-500/10">{error}</div>
+            <div className="mx-3 my-2 rounded-md border border-[#E5484D]/30 bg-[#E5484D]/10 px-3 py-2 text-[12px] text-[#F8B4B4]">
+              {error}
+            </div>
           )}
 
           {!error && !isLoading && results.length === 0 && (
-            <div className="p-8 text-center text-xs text-slate-400">
-              Nenhum método encontrado para o filtro atual.
+            <div className="py-10 text-center text-[12px] text-[#6E727B]">
+              Nenhum método encontrado.
             </div>
           )}
 
           {results.map((method, idx) => {
-            const badge = getTypeRoleBadge(method.typeKind, method.typeAnnotations);
+            const role = getTypeRoleMeta(method.typeKind, method.typeAnnotations);
             const isSelected = idx === selectedIndex;
 
             return (
@@ -190,55 +191,42 @@ export function MethodSearchModal({
                   onSelectMethod(method);
                   onClose();
                 }}
-                className={`w-full px-4 py-2.5 text-left transition flex items-center justify-between gap-3 cursor-pointer ${
-                  isSelected ? 'bg-indigo-500/15' : 'hover:bg-slate-800/60'
+                className={`w-full h-[38px] px-4 text-left transition flex items-center justify-between gap-3 cursor-pointer ${
+                  isSelected ? 'bg-white/[0.06]' : 'hover:bg-white/[0.03]'
                 }`}
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span
-                      className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium ${badge.className}`}
-                    >
-                      {badge.label}
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full shrink-0"
+                    style={{ backgroundColor: role.dotColor }}
+                  />
+                  <span className="font-mono text-[12px] text-[#F7F8F8] truncate">
+                    {method.className}
+                    <span className="text-[#5C6066]">#</span>
+                    <span className="text-[#C8CBD0]">{method.signature}</span>
+                  </span>
+                  {method.httpRoute && (
+                    <span className="rounded border border-white/[0.07] bg-[#1C1D22] px-1.5 py-0.5 font-mono text-[10.5px] text-[#A1A6B0] shrink-0">
+                      {method.httpRoute}
                     </span>
-                    <span className="font-mono text-xs font-semibold text-slate-100 truncate">
-                      {method.className}
-                      <span className="text-slate-500">#</span>
-                      <span className="text-indigo-300">{method.signature}</span>
-                    </span>
-                    {method.httpRoute && (
-                      <span className="rounded bg-emerald-500/15 border border-emerald-500/30 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
-                        {method.httpRoute}
-                      </span>
-                    )}
-                  </div>
-                  <div className="mt-1 flex items-center gap-2 text-[11px] text-slate-400 truncate">
-                    <span className="truncate font-mono">{method.packageName || '(default package)'}</span>
-                    <span className="text-slate-600">·</span>
-                    <span className="shrink-0">
-                      L{method.startLine}–{method.endLine}
-                    </span>
-                  </div>
+                  )}
                 </div>
 
-                {isSelected && (
-                  <CornerDownLeft className="h-3.5 w-3.5 shrink-0 text-indigo-400" />
-                )}
+                <span className="font-mono text-[11px] text-[#5C6066] shrink-0 tabular-nums">
+                  {shortenPackage(method.packageName)} · L{method.startLine}–{method.endLine}
+                </span>
               </button>
             );
           })}
         </div>
 
-        {/* Footer Hints */}
-        <div className="flex items-center justify-between border-t border-slate-800 bg-slate-950/60 px-4 py-2 text-[11px] text-slate-500">
-          <div className="flex items-center gap-3">
-            <span>↑↓ navegar</span>
-            <span>Enter abrir no canvas</span>
-            <span>Esc fechar</span>
+        {/* Quiet 32px Keyboard Shortcut Footer */}
+        <div className="h-8 border-t border-white/[0.07] bg-[#101114] px-4 flex items-center justify-between font-mono text-[10.5px] text-[#5C6066]">
+          <div className="flex items-center gap-4">
+            <span>↑↓ Navigate</span>
+            <span>↵ Open on canvas</span>
           </div>
-          {totalMatches > results.length && (
-            <span>Exibindo primeiros {results.length} de {totalMatches}</span>
-          )}
+          <span>Ctrl K Toggle</span>
         </div>
       </div>
     </div>

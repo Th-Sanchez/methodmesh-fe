@@ -1,0 +1,188 @@
+import { useMemo, useState } from 'react';
+import { Filter, Layers, Sparkles, X } from 'lucide-react';
+import type { MethodFlowNode } from '../canvas/types';
+import type { MethodSummaryDto } from '../types/api';
+import { getTypeRoleMeta, splitHttpRoute } from '../utils/typeBadges';
+
+interface LeftSidebarProps {
+  entryPoints: MethodSummaryDto[];
+  openNodes: MethodFlowNode[];
+  activeNodeId: string | null;
+  onSelectEntryPoint: (method: MethodSummaryDto) => void;
+  onFocusOpenNode: (methodId: string) => void;
+  onCloseOpenNode: (methodId: string) => void;
+}
+
+export function LeftSidebar({
+  entryPoints,
+  openNodes,
+  activeNodeId,
+  onSelectEntryPoint,
+  onFocusOpenNode,
+  onCloseOpenNode,
+}: LeftSidebarProps) {
+  const [filterText, setFilterText] = useState('');
+
+  const openIdSet = useMemo(() => new Set(openNodes.map((n) => n.id)), [openNodes]);
+
+  const filteredEntryPoints = useMemo(() => {
+    const q = filterText.trim().toLowerCase();
+    if (!q) {
+      return entryPoints;
+    }
+    return entryPoints.filter((ep) => {
+      const hay = `${ep.className} ${ep.methodName} ${ep.httpRoute ?? ''} ${ep.packageName}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [entryPoints, filterText]);
+
+  return (
+    <aside className="w-60 shrink-0 border-r border-white/[0.07] bg-[#0C0D0F] flex flex-col min-h-0 select-none">
+      {/* Filter input */}
+      <div className="p-2.5 border-b border-white/[0.06]">
+        <div className="relative">
+          <Filter className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 h-3 w-3 text-[#5C6066]" />
+          <input
+            type="text"
+            value={filterText}
+            onChange={(e) => setFilterText(e.target.value)}
+            placeholder="Filter entry points..."
+            className="w-full h-7 rounded-md border border-white/[0.07] bg-[#121316] pl-7 pr-6 text-[12px] text-[#E3E4E8] placeholder:text-[#52555E] focus:border-white/[0.16] focus:outline-none"
+          />
+          {filterText && (
+            <button
+              type="button"
+              onClick={() => setFilterText('')}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-[#5C6066] hover:text-[#E3E4E8] cursor-pointer"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Scrollable Sections */}
+      <div className="flex-1 overflow-y-auto px-2 py-2.5 space-y-5">
+        {/* Entry Points Section */}
+        <div>
+          <div className="px-2 mb-1.5 flex items-center justify-between text-[10px] font-medium uppercase tracking-[0.06em] text-[#6E727B]">
+            <span className="inline-flex items-center gap-1.5">
+              <Sparkles className="h-3 w-3 text-[#5C6066]" />
+              Entry Points
+            </span>
+            <span className="font-mono tabular-nums text-[#52555E]">
+              {filteredEntryPoints.length}
+            </span>
+          </div>
+
+          {filteredEntryPoints.length === 0 ? (
+            <p className="px-2 py-2 text-[11px] text-[#52555E]">
+              Nenhum ponto de entrada encontrado.
+            </p>
+          ) : (
+            <ul className="space-y-0.5">
+              {filteredEntryPoints.map((ep) => {
+                const role = getTypeRoleMeta(ep.typeKind, ep.typeAnnotations);
+                const route = splitHttpRoute(ep.httpRoute);
+                const isOpen = openIdSet.has(ep.id);
+                const isActive = activeNodeId === ep.id;
+
+                return (
+                  <li key={ep.id}>
+                    <button
+                      type="button"
+                      title={ep.httpRoute ? `${ep.httpRoute} — ${ep.id}` : ep.id}
+                      onClick={() => onSelectEntryPoint(ep)}
+                      className={`w-full h-[30px] rounded-md px-2 text-left transition flex items-center gap-2 cursor-pointer ${
+                        isActive
+                          ? 'bg-white/[0.08] text-[#F7F8F8]'
+                          : isOpen
+                            ? 'bg-white/[0.03] text-[#E3E4E8] hover:bg-white/[0.06]'
+                            : 'text-[#8A8F98] hover:bg-white/[0.04] hover:text-[#E3E4E8]'
+                      }`}
+                    >
+                      <span
+                        className="h-1.5 w-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: role.dotColor }}
+                      />
+                      {route && (
+                        <span className="font-mono text-[10px] text-[#5C6066] w-8 shrink-0">
+                          {route.verb}
+                        </span>
+                      )}
+                      <span className="truncate text-[12px] font-medium">
+                        {ep.className}
+                        <span className="text-[#52555E]">#</span>
+                        {ep.methodName}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        {/* Open on Canvas Section */}
+        {openNodes.length > 0 && (
+          <div>
+            <div className="px-2 mb-1.5 flex items-center justify-between text-[10px] font-medium uppercase tracking-[0.06em] text-[#6E727B]">
+              <span className="inline-flex items-center gap-1.5">
+                <Layers className="h-3 w-3 text-[#5C6066]" />
+                Open on Canvas
+              </span>
+              <span className="font-mono tabular-nums text-[#52555E]">{openNodes.length}</span>
+            </div>
+
+            <ul className="space-y-0.5">
+              {openNodes.map((node) => {
+                const method = node.data.method;
+                const role = getTypeRoleMeta(method.typeKind, method.typeAnnotations);
+                const isActive = activeNodeId === node.id;
+
+                return (
+                  <li key={node.id} className="group flex items-center">
+                    <button
+                      type="button"
+                      title={method.id}
+                      onClick={() => onFocusOpenNode(node.id)}
+                      className={`flex-1 min-w-0 h-[30px] rounded-md px-2 text-left transition flex items-center gap-2 cursor-pointer ${
+                        isActive
+                          ? 'bg-white/[0.08] text-[#F7F8F8]'
+                          : 'text-[#B4B8C2] hover:bg-white/[0.04] hover:text-[#F7F8F8]'
+                      }`}
+                    >
+                      <span
+                        className="h-1.5 w-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: role.dotColor }}
+                      />
+                      <span className="truncate text-[12px]">
+                        {method.className}
+                        <span className="text-[#52555E]">#</span>
+                        {method.methodName}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      title="Fechar nó"
+                      onClick={() => onCloseOpenNode(node.id)}
+                      className="opacity-0 group-hover:opacity-100 rounded p-1 text-[#5C6066] hover:text-[#F7F8F8] hover:bg-white/[0.06] transition cursor-pointer shrink-0"
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        )}
+      </div>
+
+      {/* Subtle Footer */}
+      <div className="h-8 shrink-0 border-t border-white/[0.06] px-3 flex items-center justify-between font-mono text-[10.5px] text-[#52555E]">
+        <span>Java Spatial Explorer</span>
+        <span>v1.0</span>
+      </div>
+    </aside>
+  );
+}

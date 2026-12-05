@@ -25,6 +25,7 @@ import {
 import { SpatialCanvas } from './canvas/SpatialCanvas';
 import type { MethodFlowEdge, MethodFlowNode } from './canvas/types';
 import { EntryPointsPanel } from './components/EntryPointsPanel';
+import { LeftSidebar } from './components/LeftSidebar';
 import { MethodSearchModal } from './components/MethodSearchModal';
 import { TopBar } from './components/TopBar';
 import type {
@@ -49,13 +50,13 @@ function buildEdge(
     type: 'default',
     markerEnd: {
       type: MarkerType.ArrowClosed,
-      color: '#818cf8',
-      width: 18,
-      height: 18,
+      color: '#4A4D56',
+      width: 15,
+      height: 15,
     },
     style: {
-      stroke: '#6366f1',
-      strokeWidth: 2,
+      stroke: '#3A3D45',
+      strokeWidth: 1.5,
     },
     data: {
       relativeLine,
@@ -74,6 +75,7 @@ export function App() {
   const [isLoadingProject, setIsLoadingProject] = useState(false);
   const [isReloading, setIsReloading] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [bannerError, setBannerError] = useState<string | null>(null);
 
   const [nodes, setNodes] = useState<MethodFlowNode[]>([]);
@@ -87,7 +89,7 @@ export function App() {
     relativeLine: number;
   } | null>(null);
   const [loadingCallId, setLoadingCallId] = useState<string | null>(null);
-  const [layoutNonce, setLayoutNonce] = useState(0);
+  const [fitViewNonce, setFitViewNonce] = useState(0);
 
   const nodesRef = useRef<MethodFlowNode[]>(nodes);
   nodesRef.current = nodes;
@@ -381,6 +383,14 @@ export function App() {
     [createFlowNode, pulseNodeHighlight],
   );
 
+  const handleFocusOpenNode = useCallback(
+    (methodId: string) => {
+      pulseNodeHighlight(methodId);
+      setFocusNodeId(methodId);
+    },
+    [pulseNodeHighlight],
+  );
+
   const hydrateFromBackend = useCallback(async () => {
     setIsInitializing(true);
     setBannerError(null);
@@ -392,7 +402,7 @@ export function App() {
       setProjectStatus(status);
       if (status.loaded && status.projectPath) {
         setProjectPathInput(status.projectPath);
-        const epResponse = await searchMethods({ onlyEntryPoints: true, limit: 100 });
+        const epResponse = await searchMethods({ onlyEntryPoints: true, limit: 150 });
         setEntryPoints(epResponse.methods);
       } else {
         setEntryPoints([]);
@@ -510,7 +520,11 @@ export function App() {
 
   const handleAutoLayout = useCallback(() => {
     setNodes((prev) => autoLayoutGraph(prev, edgesRef.current));
-    setLayoutNonce((n) => n + 1);
+    setFitViewNonce((n) => n + 1);
+  }, []);
+
+  const handleFitView = useCallback(() => {
+    setFitViewNonce((n) => n + 1);
   }, []);
 
   const handleClearCanvas = useCallback(() => {
@@ -523,7 +537,6 @@ export function App() {
     setFocusNodeId(null);
   }, []);
 
-  // Derive live visual state on nodes and edges
   const openNodeIds = useMemo(() => nodes.map((n) => n.id), [nodes]);
   const nodeIdsWithChildren = useMemo(() => {
     const set = new Set<string>();
@@ -569,7 +582,7 @@ export function App() {
         (edge.source === hoveredNodeId || edge.target === hoveredNodeId);
 
       const isActive = matchesCallLine || matchesNode;
-      const strokeColor = matchesCallLine ? '#34d399' : isActive ? '#818cf8' : '#334155';
+      const strokeColor = isActive ? '#5E6AD2' : '#26282F';
 
       return {
         ...edge,
@@ -578,21 +591,23 @@ export function App() {
         style: {
           ...edge.style,
           stroke: strokeColor,
-          strokeWidth: isActive ? 2.75 : 1.5,
-          opacity: isActive ? 1 : 0.35,
+          strokeWidth: isActive ? 2 : 1.25,
+          opacity: isActive ? 1 : 0.4,
         },
         markerEnd: {
           type: MarkerType.ArrowClosed,
           color: strokeColor,
-          width: isActive ? 20 : 16,
-          height: isActive ? 20 : 16,
+          width: isActive ? 17 : 14,
+          height: isActive ? 17 : 14,
         },
       };
     });
   }, [edges, hoveredNodeId, hoveredCallLine]);
 
+  const isLoaded = Boolean(projectStatus?.loaded);
+
   return (
-    <div className="h-screen w-screen flex flex-col overflow-hidden bg-slate-950 text-slate-100">
+    <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#08090A] text-[#F7F8F8]">
       <TopBar
         projectStatus={projectStatus}
         projectPathInput={projectPathInput}
@@ -601,15 +616,21 @@ export function App() {
         isLoadingProject={isLoadingProject}
         isReloading={isReloading}
         apiOnline={apiOnline}
+        hasCanvasNodes={decoratedNodes.length > 0}
+        isSidebarOpen={isSidebarOpen}
+        onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
         onLoadProject={(path) => void handleLoadProject(path)}
         onReloadProject={() => void handleReloadProject()}
         onOpenSearch={() => setIsSearchOpen(true)}
+        onAutoLayout={handleAutoLayout}
+        onFitView={handleFitView}
+        onClearCanvas={handleClearCanvas}
       />
 
       {bannerError && (
-        <div className="shrink-0 border-b border-rose-500/30 bg-rose-950/70 px-4 py-2 text-xs text-rose-200 flex items-center justify-between gap-3 z-20">
+        <div className="shrink-0 border-b border-[#E5484D]/25 bg-[#1B1113] px-4 py-1.5 text-[12px] text-[#F2B8B5] flex items-center justify-between gap-3 z-20">
           <div className="flex items-center gap-2 min-w-0">
-            <AlertCircle className="h-4 w-4 shrink-0 text-rose-400" />
+            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#E5484D]" />
             <span className="truncate">{bannerError}</span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -617,7 +638,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => void hydrateFromBackend()}
-                className="rounded bg-rose-500/20 px-2 py-0.5 text-[11px] font-medium hover:bg-rose-500/30 cursor-pointer"
+                className="rounded border border-white/[0.1] bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-[#F7F8F8] hover:bg-white/[0.1] cursor-pointer"
               >
                 Tentar novamente
               </button>
@@ -625,7 +646,7 @@ export function App() {
             <button
               type="button"
               onClick={() => setBannerError(null)}
-              className="rounded p-0.5 hover:bg-rose-500/20 cursor-pointer"
+              className="rounded p-0.5 text-[#8A8F98] hover:text-[#F7F8F8] cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -633,36 +654,51 @@ export function App() {
         </div>
       )}
 
-      <main className="flex-1 flex flex-col min-h-0 relative">
-        {isInitializing ? (
-          <div className="flex-1 flex items-center justify-center gap-2 text-xs text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
-            Conectando ao methodmesh-api...
-          </div>
-        ) : decoratedNodes.length > 0 ? (
-          <ReactFlowProvider>
-            <SpatialCanvas
-              nodes={decoratedNodes}
-              edges={decoratedEdges}
-              focusNodeId={focusNodeId}
-              layoutNonce={layoutNonce}
-              onFocusHandled={() => setFocusNodeId(null)}
-              onNodesChange={onNodesChange}
-              onEdgesChange={onEdgesChange}
-              onOpenSearch={() => setIsSearchOpen(true)}
-              onAutoLayout={handleAutoLayout}
-              onClearCanvas={handleClearCanvas}
-            />
-          </ReactFlowProvider>
-        ) : (
-          <EntryPointsPanel
-            projectStatus={projectStatus}
+      <div className="flex-1 flex min-h-0 relative">
+        {isLoaded && isSidebarOpen && (
+          <LeftSidebar
             entryPoints={entryPoints}
-            onSelectMethod={(method) => void handleOpenRootMethod(method)}
-            onOpenSearch={() => setIsSearchOpen(true)}
+            openNodes={decoratedNodes}
+            activeNodeId={highlightedNodeId}
+            onSelectEntryPoint={(method) => void handleOpenRootMethod(method)}
+            onFocusOpenNode={handleFocusOpenNode}
+            onCloseOpenNode={handleCloseNode}
           />
         )}
-      </main>
+
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 relative">
+          {isInitializing ? (
+            <div className="flex-1 flex items-center justify-center gap-2 text-[12px] text-[#8A8F98]">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#5E6AD2]" />
+              Conectando ao methodmesh-api...
+            </div>
+          ) : decoratedNodes.length > 0 ? (
+            <ReactFlowProvider>
+              <SpatialCanvas
+                nodes={decoratedNodes}
+                edges={decoratedEdges}
+                focusNodeId={focusNodeId}
+                fitViewNonce={fitViewNonce}
+                onFocusHandled={() => setFocusNodeId(null)}
+                onNodesChange={onNodesChange}
+                onEdgesChange={onEdgesChange}
+              />
+            </ReactFlowProvider>
+          ) : (
+            <EntryPointsPanel
+              projectStatus={projectStatus}
+              entryPoints={entryPoints}
+              projectPathInput={projectPathInput}
+              recentProjects={recentProjects}
+              isLoadingProject={isLoadingProject}
+              onProjectPathChange={setProjectPathInput}
+              onLoadProject={(path) => void handleLoadProject(path)}
+              onSelectMethod={(method) => void handleOpenRootMethod(method)}
+              onOpenSearch={() => setIsSearchOpen(true)}
+            />
+          )}
+        </main>
+      </div>
 
       <MethodSearchModal
         isOpen={isSearchOpen}
