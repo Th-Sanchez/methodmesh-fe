@@ -110,3 +110,38 @@ export interface ApiErrorResponse {
   message: string;
   timestamp: string;
 }
+
+export interface ExpandedEdgeDto {
+  sourceMethodId: string;
+  relativeLine: number;
+  targetMethodId: string;
+}
+
+export interface MethodExpandResponse {
+  rootMethodId: string;
+  maxDepth: number;
+  truncated: boolean;
+  methods: MethodDetailResponse[];
+  edges: ExpandedEdgeDto[];
+}
+
+export interface StacktraceFrameDto {
+  frameIndex: number;
+  rawLine: string;
+  className: string;
+  methodName: string;
+  fileName: string;
+  fileLine: number | null;
+  matched: boolean;
+  isOriginFrame: boolean;
+  relativeLine: number | null;
+  method: MethodDetailResponse | null;
+}
+
+export interface StacktraceResolveResponse {
+  exceptionHeader: string | null;
+  totalFrames: number;
+  matchedCount: number;
+  frames: StacktraceFrameDto[];
+  edges: ExpandedEdgeDto[];
+}

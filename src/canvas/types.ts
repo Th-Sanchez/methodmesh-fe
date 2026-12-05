@@ -1,5 +1,13 @@
 import type { Edge, Node } from '@xyflow/react';
 import type { MethodDetailResponse } from '../types/api';
+import type { IdePreference } from '../utils/ideLinks';
+
+export interface NodeTraceInfo {
+  relativeLine: number | null;
+  fileLine: number | null;
+  isOriginFrame: boolean;
+  exceptionHeader: string | null;
+}
 
 export interface MethodNodeData extends Record<string, unknown> {
   method: MethodDetailResponse;
@@ -8,6 +16,11 @@ export interface MethodNodeData extends Record<string, unknown> {
   hasChildNodes: boolean;
   expandedTargetIds: string[];
   loadingCallId: string | null;
+  loadingCallerId: string | null;
+  isExpandingSubgraph: boolean;
+  idePreference: IdePreference;
+  traceInfo: NodeTraceInfo | null;
+  extraSourceHandleLines: number[];
   onExpandTarget: (
     sourceMethodId: string,
     relativeLine: number,
@@ -20,6 +33,10 @@ export interface MethodNodeData extends Record<string, unknown> {
     targetMethodIds: string[],
     callId: string,
   ) => void;
+  onExpandCaller: (targetMethodId: string, callerMethodId: string) => void;
+  onExpandAllCallers: (targetMethodId: string, callerMethodIds: string[]) => void;
+  onAutoExpand: (methodId: string, maxDepth: number) => void;
+  onOpenInIde: (filePath: string, line: number) => void;
   onToggleCollapse: (methodId: string) => void;
   onCloseNode: (methodId: string) => void;
   onCloseSubtree: (methodId: string) => void;
@@ -32,6 +49,7 @@ export type MethodFlowNode = Node<MethodNodeData, 'methodNode'>;
 export interface CallEdgeData extends Record<string, unknown> {
   relativeLine: number;
   callExpression?: string;
+  isStacktrace?: boolean;
 }
 
 export type MethodFlowEdge = Edge<CallEdgeData>;

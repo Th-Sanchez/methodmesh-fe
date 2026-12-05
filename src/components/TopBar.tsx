@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import {
+  Bug,
   ChevronDown,
   FolderOpen,
   History,
@@ -27,6 +28,7 @@ interface TopBarProps {
   onLoadProject: (path: string) => void;
   onReloadProject: () => void;
   onOpenSearch: () => void;
+  onOpenStacktrace: () => void;
   onAutoLayout: () => void;
   onFitView: () => void;
   onClearCanvas: () => void;
@@ -46,6 +48,7 @@ export function TopBar({
   onLoadProject,
   onReloadProject,
   onOpenSearch,
+  onOpenStacktrace,
   onAutoLayout,
   onFitView,
   onClearCanvas,
@@ -300,6 +303,16 @@ export function TopBar({
         {isLoaded && (
           <>
             <span className="mx-1 h-4 w-px bg-white/[0.08]" />
+            <button
+              type="button"
+              onClick={onOpenStacktrace}
+              title="Colar stacktrace Java e montar o grafo de execução"
+              className="h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition cursor-pointer"
+            >
+              <Bug className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Stacktrace</span>
+            </button>
+
             <button
               type="button"
               onClick={onOpenSearch}

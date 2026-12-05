@@ -93,6 +93,31 @@ export function computeChildNodePosition(
   return { x, y };
 }
 
+export function computeCallerNodePosition(
+  targetNode: MethodFlowNode,
+  callerMethod: MethodDetailResponse,
+  existingNodes: MethodFlowNode[],
+): { x: number; y: number } {
+  const targetBox = getNodeBox(targetNode);
+  const callerSize = estimateNodeDimensions(callerMethod, false);
+
+  const x = Math.round(targetBox.x - HORIZONTAL_GAP - callerSize.width);
+  let y = Math.round(targetBox.y);
+
+  const existingBoxes = existingNodes.map(getNodeBox);
+
+  for (let guard = 0; guard < 100; guard++) {
+    const candidate = { x, y, width: callerSize.width, height: callerSize.height };
+    const collider = existingBoxes.find((box) => overlaps(candidate, box));
+    if (!collider) {
+      break;
+    }
+    y = Math.round(collider.y + collider.height + VERTICAL_GAP);
+  }
+
+  return { x, y };
+}
+
 /**
  * Computes a clean left-to-right layered layout based on call depth,
  * safely handling disconnected roots and cyclic graphs.

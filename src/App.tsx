@@ -7,8 +7,9 @@ import {
   type OnEdgesChange,
   type OnNodesChange,
 } from '@xyflow/react';
-import { AlertCircle, Loader2, X } from 'lucide-react';
+import { AlertCircle, Bug, Loader2, X } from 'lucide-react';
 import {
+  expandMethodGraph,
   fetchHealth,
   getMethodDetail,
   getProjectStatus,
@@ -19,28 +20,50 @@ import {
 import {
   autoLayoutGraph,
   collectExclusiveDescendantIds,
+  computeCallerNodePosition,
   computeChildNodePosition,
   computeRootNodePosition,
 } from './canvas/layout';
 import { SpatialCanvas } from './canvas/SpatialCanvas';
-import type { MethodFlowEdge, MethodFlowNode } from './canvas/types';
+import type { MethodFlowEdge, MethodFlowNode, NodeTraceInfo } from './canvas/types';
 import { EntryPointsPanel } from './components/EntryPointsPanel';
 import { LeftSidebar } from './components/LeftSidebar';
 import { MethodSearchModal } from './components/MethodSearchModal';
+import { StacktraceModal } from './components/StacktraceModal';
 import { TopBar } from './components/TopBar';
 import type {
   MethodDetailResponse,
   MethodSummaryDto,
   ProjectStatusResponse,
+  StacktraceResolveResponse,
 } from './types/api';
+import {
+  type CanvasSnapshot,
+  type SavedFlow,
+  deleteSavedFlow,
+  loadAutoSavedCanvas,
+  loadSavedFlows,
+  saveAutoSavedCanvas,
+  upsertSavedFlow,
+} from './utils/canvasStorage';
+import {
+  type IdePreference,
+  buildIdeFileUrl,
+  getIdePreference,
+  saveIdePreference,
+} from './utils/ideLinks';
 import { getRecentProjects, saveRecentProject } from './utils/recentProjects';
 
 function buildEdge(
   sourceMethodId: string,
   relativeLine: number,
   targetMethodId: string,
+  isStacktrace = false,
 ): MethodFlowEdge {
   const edgeId = `${sourceMethodId}::line-${relativeLine}::${targetMethodId}`;
+  const defaultColor = isStacktrace ? '#A83B40' : '#3A3D45';
+  const markerColor = isStacktrace ? '#C9474D' : '#4A4D56';
+
   return {
     id: edgeId,
     source: sourceMethodId,
@@ -50,18 +73,35 @@ function buildEdge(
     type: 'default',
     markerEnd: {
       type: MarkerType.ArrowClosed,
-      color: '#4A4D56',
+      color: markerColor,
       width: 15,
       height: 15,
     },
     style: {
-      stroke: '#3A3D45',
-      strokeWidth: 1.5,
+      stroke: defaultColor,
+      strokeWidth: isStacktrace ? 1.75 : 1.5,
     },
     data: {
       relativeLine,
+      isStacktrace,
     },
   };
+}
+
+function findCallerCallLines(caller: MethodDetailResponse, targetMethodId: string): number[] {
+  const lines = new Set<number>();
+  for (const call of caller.outgoingCalls) {
+    if (!call.isProjectCode) {
+      continue;
+    }
+    const matchesTarget =
+      call.targetMethodId === targetMethodId ||
+      call.resolvedTargets.some((t) => t.methodId === targetMethodId);
+    if (matchesTarget) {
+      lines.add(call.relativeLine);
+    }
+  }
+  return lines.size > 0 ? [...lines].sort((a, b) => a - b) : [1];
 }
 
 export function App() {
@@ -70,13 +110,16 @@ export function App() {
   const [entryPoints, setEntryPoints] = useState<MethodSummaryDto[]>([]);
   const [projectPathInput, setProjectPathInput] = useState('');
   const [recentProjects, setRecentProjects] = useState<string[]>(() => getRecentProjects());
+  const [idePreference, setIdePreference] = useState<IdePreference>(() => getIdePreference());
 
   const [isInitializing, setIsInitializing] = useState(true);
   const [isLoadingProject, setIsLoadingProject] = useState(false);
   const [isReloading, setIsReloading] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isStacktraceOpen, setIsStacktraceOpen] = useState(false);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [bannerError, setBannerError] = useState<string | null>(null);
+  const [bannerNotice, setBannerNotice] = useState<string | null>(null);
 
   const [nodes, setNodes] = useState<MethodFlowNode[]>([]);
   const [edges, setEdges] = useState<MethodFlowEdge[]>([]);
@@ -89,7 +132,19 @@ export function App() {
     relativeLine: number;
   } | null>(null);
   const [loadingCallId, setLoadingCallId] = useState<string | null>(null);
+  const [loadingCallerId, setLoadingCallerId] = useState<string | null>(null);
+  const [expandingNodeId, setExpandingNodeId] = useState<string | null>(null);
   const [fitViewNonce, setFitViewNonce] = useState(0);
+
+  const [savedFlows, setSavedFlows] = useState<SavedFlow[]>([]);
+  const [activeFlowId, setActiveFlowId] = useState<string | null>(null);
+
+  const [traceInfoByNodeId, setTraceInfoByNodeId] = useState<Record<string, NodeTraceInfo>>({});
+  const [activeTraceSummary, setActiveTraceSummary] = useState<{
+    exceptionHeader: string | null;
+    matchedCount: number;
+    totalFrames: number;
+  } | null>(null);
 
   const nodesRef = useRef<MethodFlowNode[]>(nodes);
   nodesRef.current = nodes;
@@ -97,6 +152,13 @@ export function App() {
   const edgesRef = useRef<MethodFlowEdge[]>(edges);
   edgesRef.current = edges;
 
+  const projectStatusRef = useRef<ProjectStatusResponse | null>(projectStatus);
+  projectStatusRef.current = projectStatus;
+
+  const idePreferenceRef = useRef<IdePreference>(idePreference);
+  idePreferenceRef.current = idePreference;
+
+  const isHydratingCanvasRef = useRef(false);
   const highlightTimerRef = useRef<number | null>(null);
 
   const pulseNodeHighlight = useCallback((nodeId: string) => {
@@ -140,6 +202,14 @@ export function App() {
       next.delete(methodId);
       return next;
     });
+    setTraceInfoByNodeId((prev) => {
+      if (!(methodId in prev)) {
+        return prev;
+      }
+      const next = { ...prev };
+      delete next[methodId];
+      return next;
+    });
   }, []);
 
   const handleCloseSubtree = useCallback((rootMethodId: string) => {
@@ -173,46 +243,27 @@ export function App() {
     }
   }, []);
 
-  const createFlowNode = useCallback(
-    (
-      method: MethodDetailResponse,
-      position: { x: number; y: number },
-      handlers: {
-        onExpandTarget: (
-          sourceMethodId: string,
-          relativeLine: number,
-          targetMethodId: string,
-          callId: string,
-        ) => void;
-        onExpandMultipleTargets: (
-          sourceMethodId: string,
-          relativeLine: number,
-          targetMethodIds: string[],
-          callId: string,
-        ) => void;
-      },
-    ): MethodFlowNode => ({
-      id: method.id,
-      type: 'methodNode',
-      position,
-      data: {
-        method,
-        isHighlighted: false,
-        isCollapsed: false,
-        hasChildNodes: false,
-        expandedTargetIds: [],
-        loadingCallId: null,
-        onExpandTarget: handlers.onExpandTarget,
-        onExpandMultipleTargets: handlers.onExpandMultipleTargets,
-        onToggleCollapse: handleToggleCollapse,
-        onCloseNode: handleCloseNode,
-        onCloseSubtree: handleCloseSubtree,
-        onHoverNode: setHoveredNodeId,
-        onHoverCallLine: handleHoverCallLine,
-      },
-    }),
-    [handleToggleCollapse, handleCloseNode, handleCloseSubtree, handleHoverCallLine],
-  );
+  const handleOpenInIde = useCallback((filePath: string, line: number) => {
+    const projectPath = projectStatusRef.current?.projectPath;
+    if (!projectPath) {
+      return;
+    }
+    const url = buildIdeFileUrl(idePreferenceRef.current, projectPath, filePath, line);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.style.display = 'none';
+    document.body.appendChild(anchor);
+    anchor.click();
+    document.body.removeChild(anchor);
+  }, []);
+
+  const handleToggleIdePreference = useCallback(() => {
+    setIdePreference((prev) => {
+      const next: IdePreference = prev === 'idea' ? 'vscode' : 'idea';
+      saveIdePreference(next);
+      return next;
+    });
+  }, []);
 
   const expandTargetRef = useRef<
     (sourceMethodId: string, relativeLine: number, targetMethodId: string, callId: string) => void
@@ -225,6 +276,47 @@ export function App() {
       callId: string,
     ) => void
   >(() => {});
+  const expandCallerRef = useRef<(targetMethodId: string, callerMethodId: string) => void>(
+    () => {},
+  );
+  const expandAllCallersRef = useRef<(targetMethodId: string, callerMethodIds: string[]) => void>(
+    () => {},
+  );
+  const autoExpandRef = useRef<(methodId: string, maxDepth: number) => void>(() => {});
+
+  const createFlowNode = useCallback(
+    (method: MethodDetailResponse, position: { x: number; y: number }): MethodFlowNode => ({
+      id: method.id,
+      type: 'methodNode',
+      position,
+      data: {
+        method,
+        isHighlighted: false,
+        isCollapsed: false,
+        hasChildNodes: false,
+        expandedTargetIds: [],
+        loadingCallId: null,
+        loadingCallerId: null,
+        isExpandingSubgraph: false,
+        idePreference: idePreferenceRef.current,
+        traceInfo: null,
+        extraSourceHandleLines: [],
+        onExpandTarget: (src, line, tgt, cid) => expandTargetRef.current(src, line, tgt, cid),
+        onExpandMultipleTargets: (src, line, tgts, cid) =>
+          expandMultipleRef.current(src, line, tgts, cid),
+        onExpandCaller: (tgt, caller) => expandCallerRef.current(tgt, caller),
+        onExpandAllCallers: (tgt, callers) => expandAllCallersRef.current(tgt, callers),
+        onAutoExpand: (mid, depth) => autoExpandRef.current(mid, depth),
+        onOpenInIde: handleOpenInIde,
+        onToggleCollapse: handleToggleCollapse,
+        onCloseNode: handleCloseNode,
+        onCloseSubtree: handleCloseSubtree,
+        onHoverNode: setHoveredNodeId,
+        onHoverCallLine: handleHoverCallLine,
+      },
+    }),
+    [handleOpenInIde, handleToggleCollapse, handleCloseNode, handleCloseSubtree, handleHoverCallLine],
+  );
 
   const handleExpandTarget = useCallback(
     async (
@@ -258,12 +350,7 @@ export function App() {
             ? computeChildNodePosition(parentNode, relativeLine, detail, prev)
             : computeRootNodePosition(prev);
 
-          const newNode = createFlowNode(detail, position, {
-            onExpandTarget: (src, line, tgt, cid) => expandTargetRef.current(src, line, tgt, cid),
-            onExpandMultipleTargets: (src, line, tgts, cid) =>
-              expandMultipleRef.current(src, line, tgts, cid),
-          });
-          return [...prev, newNode];
+          return [...prev, createFlowNode(detail, position)];
         });
         pulseNodeHighlight(detail.id);
         setFocusNodeId(detail.id);
@@ -316,14 +403,7 @@ export function App() {
                 ? computeChildNodePosition(parentNode, relativeLine, detail, next)
                 : computeRootNodePosition(next);
 
-              next.push(
-                createFlowNode(detail, position, {
-                  onExpandTarget: (src, line, tgt, cid) =>
-                    expandTargetRef.current(src, line, tgt, cid),
-                  onExpandMultipleTargets: (src, line, tgts, cid) =>
-                    expandMultipleRef.current(src, line, tgts, cid),
-                }),
-              );
+              next.push(createFlowNode(detail, position));
             }
             return next;
           });
@@ -343,12 +423,238 @@ export function App() {
     [createFlowNode, pulseNodeHighlight],
   );
 
+  const handleExpandCaller = useCallback(
+    async (targetMethodId: string, callerMethodId: string) => {
+      setBannerError(null);
+      setLoadingCallerId(targetMethodId);
+
+      try {
+        const existingCaller = nodesRef.current.find((n) => n.id === callerMethodId);
+        const callerDetail = existingCaller
+          ? existingCaller.data.method
+          : await getMethodDetail(callerMethodId);
+
+        const callLines = findCallerCallLines(callerDetail, targetMethodId);
+
+        setEdges((prev) => {
+          const next = [...prev];
+          for (const relativeLine of callLines) {
+            const edge = buildEdge(callerDetail.id, relativeLine, targetMethodId);
+            if (!next.some((e) => e.id === edge.id)) {
+              next.push(edge);
+            }
+          }
+          return next;
+        });
+
+        if (!existingCaller) {
+          setNodes((prev) => {
+            if (prev.some((n) => n.id === callerDetail.id)) {
+              return prev;
+            }
+            const targetNode = prev.find((n) => n.id === targetMethodId);
+            const position = targetNode
+              ? computeCallerNodePosition(targetNode, callerDetail, prev)
+              : computeRootNodePosition(prev);
+            return [...prev, createFlowNode(callerDetail, position)];
+          });
+        }
+
+        pulseNodeHighlight(callerDetail.id);
+        setFocusNodeId(callerDetail.id);
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : 'Erro ao abrir método chamador');
+      } finally {
+        setLoadingCallerId((current) => (current === targetMethodId ? null : current));
+      }
+    },
+    [createFlowNode, pulseNodeHighlight],
+  );
+
+  const handleExpandAllCallers = useCallback(
+    async (targetMethodId: string, callerMethodIds: string[]) => {
+      if (callerMethodIds.length === 0) {
+        return;
+      }
+      setBannerError(null);
+      setLoadingCallerId(targetMethodId);
+
+      try {
+        const existingById = new Map(nodesRef.current.map((n) => [n.id, n.data.method]));
+        const toFetch = callerMethodIds.filter((id) => !existingById.has(id));
+        const fetched = await Promise.all(toFetch.map((id) => getMethodDetail(id)));
+        const allCallerDetails: MethodDetailResponse[] = [
+          ...callerMethodIds
+            .map((id) => existingById.get(id))
+            .filter((m): m is MethodDetailResponse => m !== undefined),
+          ...fetched,
+        ];
+
+        setEdges((prev) => {
+          const next = [...prev];
+          for (const caller of allCallerDetails) {
+            const lines = findCallerCallLines(caller, targetMethodId);
+            for (const relativeLine of lines) {
+              const edge = buildEdge(caller.id, relativeLine, targetMethodId);
+              if (!next.some((e) => e.id === edge.id)) {
+                next.push(edge);
+              }
+            }
+          }
+          return next;
+        });
+
+        if (fetched.length > 0) {
+          setNodes((prev) => {
+            const next = [...prev];
+            const targetNode = next.find((n) => n.id === targetMethodId);
+            for (const caller of fetched) {
+              if (next.some((n) => n.id === caller.id)) {
+                continue;
+              }
+              const position = targetNode
+                ? computeCallerNodePosition(targetNode, caller, next)
+                : computeRootNodePosition(next);
+              next.push(createFlowNode(caller, position));
+            }
+            return next;
+          });
+        }
+
+        const firstId = callerMethodIds[0];
+        if (firstId) {
+          pulseNodeHighlight(firstId);
+          setFitViewNonce((n) => n + 1);
+        }
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : 'Erro ao abrir chamadores');
+      } finally {
+        setLoadingCallerId((current) => (current === targetMethodId ? null : current));
+      }
+    },
+    [createFlowNode, pulseNodeHighlight],
+  );
+
+  const handleAutoExpand = useCallback(
+    async (methodId: string, maxDepth: number) => {
+      setBannerError(null);
+      setBannerNotice(null);
+      setExpandingNodeId(methodId);
+
+      try {
+        const response = await expandMethodGraph(methodId, maxDepth, 30);
+
+        const nextEdges = [...edgesRef.current];
+        for (const dto of response.edges) {
+          const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId);
+          if (!nextEdges.some((e) => e.id === edge.id)) {
+            nextEdges.push(edge);
+          }
+        }
+
+        const nextNodes = [...nodesRef.current];
+        for (const detail of response.methods) {
+          if (!nextNodes.some((n) => n.id === detail.id)) {
+            nextNodes.push(createFlowNode(detail, computeRootNodePosition(nextNodes)));
+          }
+        }
+
+        const laidOutNodes = autoLayoutGraph(nextNodes, nextEdges);
+        setNodes(laidOutNodes);
+        setEdges(nextEdges);
+        setFitViewNonce((n) => n + 1);
+        pulseNodeHighlight(methodId);
+
+        if (response.truncated) {
+          setBannerNotice(
+            `Auto-expansão limitada a ${response.methods.length} nós para manter o canvas legível.`,
+          );
+        }
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : 'Erro ao expandir fluxo');
+      } finally {
+        setExpandingNodeId((current) => (current === methodId ? null : current));
+      }
+    },
+    [createFlowNode, pulseNodeHighlight],
+  );
+
   expandTargetRef.current = (src, line, tgt, cid) => {
     void handleExpandTarget(src, line, tgt, cid);
   };
   expandMultipleRef.current = (src, line, tgts, cid) => {
     void handleExpandMultipleTargets(src, line, tgts, cid);
   };
+  expandCallerRef.current = (tgt, caller) => {
+    void handleExpandCaller(tgt, caller);
+  };
+  expandAllCallersRef.current = (tgt, callers) => {
+    void handleExpandAllCallers(tgt, callers);
+  };
+  autoExpandRef.current = (mid, depth) => {
+    void handleAutoExpand(mid, depth);
+  };
+
+  const restoreCanvasSnapshot = useCallback(
+    async (snapshot: CanvasSnapshot | null) => {
+      if (!snapshot || snapshot.nodes.length === 0) {
+        setNodes([]);
+        setEdges([]);
+        setCollapsedNodeIds(new Set());
+        return;
+      }
+
+      isHydratingCanvasRef.current = true;
+      try {
+        const fetched = await Promise.all(
+          snapshot.nodes.map(async (persisted) => {
+            try {
+              const detail = await getMethodDetail(persisted.id);
+              return { detail, position: persisted.position };
+            } catch {
+              return null;
+            }
+          }),
+        );
+
+        const validEntries = fetched.filter(
+          (entry): entry is { detail: MethodDetailResponse; position: { x: number; y: number } } =>
+            entry !== null,
+        );
+        const validIds = new Set(validEntries.map((e) => e.detail.id));
+
+        const restoredNodes = validEntries.map((entry) =>
+          createFlowNode(entry.detail, entry.position),
+        );
+        const restoredEdges: MethodFlowEdge[] = [];
+        for (const pe of snapshot.edges) {
+          if (!validIds.has(pe.source) || !validIds.has(pe.target)) {
+            continue;
+          }
+          const edge = buildEdge(pe.source, pe.relativeLine, pe.target, Boolean(pe.isStacktrace));
+          if (!restoredEdges.some((e) => e.id === edge.id)) {
+            restoredEdges.push(edge);
+          }
+        }
+
+        const restoredCollapsed = new Set(
+          snapshot.collapsedNodeIds.filter((id) => validIds.has(id)),
+        );
+
+        setNodes(restoredNodes);
+        setEdges(restoredEdges);
+        setCollapsedNodeIds(restoredCollapsed);
+        setTraceInfoByNodeId({});
+        setActiveTraceSummary(null);
+        setFitViewNonce((n) => n + 1);
+      } finally {
+        window.setTimeout(() => {
+          isHydratingCanvasRef.current = false;
+        }, 50);
+      }
+    },
+    [createFlowNode],
+  );
 
   const handleOpenRootMethod = useCallback(
     async (method: MethodSummaryDto) => {
@@ -367,12 +673,7 @@ export function App() {
             return prev;
           }
           const position = computeRootNodePosition(prev);
-          const newNode = createFlowNode(detail, position, {
-            onExpandTarget: (src, line, tgt, cid) => expandTargetRef.current(src, line, tgt, cid),
-            onExpandMultipleTargets: (src, line, tgts, cid) =>
-              expandMultipleRef.current(src, line, tgts, cid),
-          });
-          return [...prev, newNode];
+          return [...prev, createFlowNode(detail, position)];
         });
         pulseNodeHighlight(detail.id);
         setFocusNodeId(detail.id);
@@ -391,6 +692,143 @@ export function App() {
     [pulseNodeHighlight],
   );
 
+  const buildCurrentSnapshot = useCallback((): CanvasSnapshot => {
+    return {
+      nodes: nodesRef.current.map((n) => ({
+        id: n.id,
+        position: { x: Math.round(n.position.x), y: Math.round(n.position.y) },
+      })),
+      edges: edgesRef.current.map((e) => ({
+        source: e.source,
+        relativeLine: e.data?.relativeLine ?? 1,
+        target: e.target,
+        isStacktrace: e.data?.isStacktrace,
+      })),
+      collapsedNodeIds: [...collapsedNodeIds],
+      updatedAt: new Date().toISOString(),
+    };
+  }, [collapsedNodeIds]);
+
+  const handleSaveFlow = useCallback(
+    (name: string) => {
+      const projectPath = projectStatusRef.current?.projectPath;
+      if (!projectPath || nodesRef.current.length === 0) {
+        return;
+      }
+      const snapshot = buildCurrentSnapshot();
+      const { flows, saved } = upsertSavedFlow(projectPath, name, snapshot, activeFlowId);
+      setSavedFlows(flows);
+      setActiveFlowId(saved.id);
+      setBannerNotice(`Fluxo "${saved.name}" salvo (${saved.snapshot.nodes.length} nós).`);
+    },
+    [activeFlowId, buildCurrentSnapshot],
+  );
+
+  const handleLoadFlow = useCallback(
+    async (flow: SavedFlow) => {
+      setBannerError(null);
+      setBannerNotice(null);
+      setActiveFlowId(flow.id);
+      await restoreCanvasSnapshot(flow.snapshot);
+    },
+    [restoreCanvasSnapshot],
+  );
+
+  const handleDeleteFlow = useCallback((flowId: string) => {
+    const projectPath = projectStatusRef.current?.projectPath;
+    if (!projectPath) {
+      return;
+    }
+    const nextFlows = deleteSavedFlow(projectPath, flowId);
+    setSavedFlows(nextFlows);
+    setActiveFlowId((current) => (current === flowId ? null : current));
+  }, []);
+
+  const handleApplyStacktrace = useCallback(
+    (result: StacktraceResolveResponse, replaceCanvas: boolean) => {
+      setBannerError(null);
+      setBannerNotice(null);
+
+      const matchedFrames = result.frames.filter(
+        (frame): frame is typeof frame & { method: MethodDetailResponse } =>
+          frame.matched && frame.method !== null,
+      );
+
+      if (matchedFrames.length === 0) {
+        return;
+      }
+
+      const nextTraceInfo: Record<string, NodeTraceInfo> = replaceCanvas
+        ? {}
+        : { ...traceInfoByNodeId };
+      const baseNodes = replaceCanvas ? [] : [...nodesRef.current];
+      const baseEdges = replaceCanvas ? [] : [...edgesRef.current];
+
+      let originMethodId: string | null = null;
+
+      for (const frame of matchedFrames) {
+        const method = frame.method;
+        if (!baseNodes.some((n) => n.id === method.id)) {
+          baseNodes.push(createFlowNode(method, computeRootNodePosition(baseNodes)));
+        }
+
+        const existingInfo = nextTraceInfo[method.id];
+        const isOrigin = frame.isOriginFrame || Boolean(existingInfo?.isOriginFrame);
+        nextTraceInfo[method.id] = {
+          relativeLine: frame.relativeLine ?? existingInfo?.relativeLine ?? null,
+          fileLine: frame.fileLine ?? existingInfo?.fileLine ?? null,
+          isOriginFrame: isOrigin,
+          exceptionHeader: result.exceptionHeader,
+        };
+        if (frame.isOriginFrame) {
+          originMethodId = method.id;
+        }
+      }
+
+      for (const dto of result.edges) {
+        const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId, true);
+        const existingIdx = baseEdges.findIndex((e) => e.id === edge.id);
+        if (existingIdx >= 0) {
+          baseEdges[existingIdx] = edge;
+        } else {
+          baseEdges.push(edge);
+        }
+      }
+
+      const laidOut = autoLayoutGraph(baseNodes, baseEdges);
+      setNodes(laidOut);
+      setEdges(baseEdges);
+      if (replaceCanvas) {
+        setCollapsedNodeIds(new Set());
+        setActiveFlowId(null);
+      }
+      setTraceInfoByNodeId(nextTraceInfo);
+      setActiveTraceSummary({
+        exceptionHeader: result.exceptionHeader,
+        matchedCount: result.matchedCount,
+        totalFrames: result.totalFrames,
+      });
+      setFitViewNonce((n) => n + 1);
+
+      if (originMethodId) {
+        pulseNodeHighlight(originMethodId);
+      }
+    },
+    [createFlowNode, pulseNodeHighlight, traceInfoByNodeId],
+  );
+
+  const handleClearTraceHighlight = useCallback(() => {
+    setTraceInfoByNodeId({});
+    setActiveTraceSummary(null);
+    setEdges((prev) =>
+      prev.map((edge) =>
+        edge.data?.isStacktrace
+          ? buildEdge(edge.source, edge.data.relativeLine, edge.target, false)
+          : edge,
+      ),
+    );
+  }, []);
+
   const hydrateFromBackend = useCallback(async () => {
     setIsInitializing(true);
     setBannerError(null);
@@ -402,10 +840,17 @@ export function App() {
       setProjectStatus(status);
       if (status.loaded && status.projectPath) {
         setProjectPathInput(status.projectPath);
+        setSavedFlows(loadSavedFlows(status.projectPath));
         const epResponse = await searchMethods({ onlyEntryPoints: true, limit: 150 });
         setEntryPoints(epResponse.methods);
+
+        const autoSaved = loadAutoSavedCanvas(status.projectPath);
+        if (autoSaved && autoSaved.nodes.length > 0) {
+          await restoreCanvasSnapshot(autoSaved);
+        }
       } else {
         setEntryPoints([]);
+        setSavedFlows([]);
       }
     } catch (err) {
       setApiOnline(false);
@@ -417,11 +862,44 @@ export function App() {
     } finally {
       setIsInitializing(false);
     }
-  }, []);
+  }, [restoreCanvasSnapshot]);
 
   useEffect(() => {
     void hydrateFromBackend();
   }, [hydrateFromBackend]);
+
+  // Auto-save current canvas per project (debounced)
+  useEffect(() => {
+    if (isInitializing || isHydratingCanvasRef.current) {
+      return;
+    }
+    const projectPath = projectStatus?.loaded ? projectStatus.projectPath : null;
+    if (!projectPath) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      if (isHydratingCanvasRef.current) {
+        return;
+      }
+      saveAutoSavedCanvas(projectPath, {
+        nodes: nodes.map((n) => ({
+          id: n.id,
+          position: { x: Math.round(n.position.x), y: Math.round(n.position.y) },
+        })),
+        edges: edges.map((e) => ({
+          source: e.source,
+          relativeLine: e.data?.relativeLine ?? 1,
+          target: e.target,
+          isStacktrace: e.data?.isStacktrace,
+        })),
+        collapsedNodeIds: [...collapsedNodeIds],
+        updatedAt: new Date().toISOString(),
+      });
+    }, 250);
+
+    return () => window.clearTimeout(timer);
+  }, [nodes, edges, collapsedNodeIds, projectStatus, isInitializing]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -430,6 +908,7 @@ export function App() {
           return;
         }
         event.preventDefault();
+        setIsStacktraceOpen(false);
         setIsSearchOpen((prev) => !prev);
       }
     };
@@ -440,6 +919,7 @@ export function App() {
   const handleLoadProject = async (path: string) => {
     setIsLoadingProject(true);
     setBannerError(null);
+    setBannerNotice(null);
     try {
       const result = await loadProject(path);
       setApiOnline(true);
@@ -454,9 +934,19 @@ export function App() {
       setEntryPoints(result.entryPoints);
       setProjectPathInput(result.projectPath);
       setRecentProjects(saveRecentProject(result.projectPath));
-      setNodes([]);
-      setEdges([]);
-      setCollapsedNodeIds(new Set());
+      setSavedFlows(loadSavedFlows(result.projectPath));
+      setActiveFlowId(null);
+      setTraceInfoByNodeId({});
+      setActiveTraceSummary(null);
+
+      const autoSaved = loadAutoSavedCanvas(result.projectPath);
+      if (autoSaved && autoSaved.nodes.length > 0) {
+        await restoreCanvasSnapshot(autoSaved);
+      } else {
+        setNodes([]);
+        setEdges([]);
+        setCollapsedNodeIds(new Set());
+      }
     } catch (err) {
       setBannerError(err instanceof Error ? err.message : 'Erro ao carregar projeto');
     } finally {
@@ -467,6 +957,7 @@ export function App() {
   const handleReloadProject = async () => {
     setIsReloading(true);
     setBannerError(null);
+    setBannerNotice(null);
     try {
       const result = await reloadProject();
       setProjectStatus({
@@ -535,6 +1026,10 @@ export function App() {
     setHoveredNodeId(null);
     setHoveredCallLine(null);
     setFocusNodeId(null);
+    setActiveFlowId(null);
+    setTraceInfoByNodeId({});
+    setActiveTraceSummary(null);
+    setBannerNotice(null);
   }, []);
 
   const openNodeIds = useMemo(() => nodes.map((n) => n.id), [nodes]);
@@ -548,6 +1043,25 @@ export function App() {
     return set;
   }, [edges]);
 
+  const extraHandleLinesByNode = useMemo(() => {
+    const map = new Map<string, number[]>();
+    for (const edge of edges) {
+      const line = edge.data?.relativeLine;
+      if (typeof line !== 'number' || line < 1) {
+        continue;
+      }
+      const list = map.get(edge.source);
+      if (list) {
+        if (!list.includes(line)) {
+          list.push(line);
+        }
+      } else {
+        map.set(edge.source, [line]);
+      }
+    }
+    return map;
+  }, [edges]);
+
   const decoratedNodes = useMemo(
     () =>
       nodes.map((node) => ({
@@ -559,9 +1073,26 @@ export function App() {
           hasChildNodes: nodeIdsWithChildren.has(node.id),
           expandedTargetIds: openNodeIds,
           loadingCallId,
+          loadingCallerId,
+          isExpandingSubgraph: expandingNodeId === node.id,
+          idePreference,
+          traceInfo: traceInfoByNodeId[node.id] ?? null,
+          extraSourceHandleLines: extraHandleLinesByNode.get(node.id) ?? [],
         },
       })),
-    [nodes, highlightedNodeId, collapsedNodeIds, nodeIdsWithChildren, openNodeIds, loadingCallId],
+    [
+      nodes,
+      highlightedNodeId,
+      collapsedNodeIds,
+      nodeIdsWithChildren,
+      openNodeIds,
+      loadingCallId,
+      loadingCallerId,
+      expandingNodeId,
+      idePreference,
+      traceInfoByNodeId,
+      extraHandleLinesByNode,
+    ],
   );
 
   const decoratedEdges = useMemo(() => {
@@ -582,7 +1113,8 @@ export function App() {
         (edge.source === hoveredNodeId || edge.target === hoveredNodeId);
 
       const isActive = matchesCallLine || matchesNode;
-      const strokeColor = isActive ? '#5E6AD2' : '#26282F';
+      const activeColor = edge.data?.isStacktrace ? '#E5484D' : '#5E6AD2';
+      const strokeColor = isActive ? activeColor : '#26282F';
 
       return {
         ...edge,
@@ -622,6 +1154,7 @@ export function App() {
         onLoadProject={(path) => void handleLoadProject(path)}
         onReloadProject={() => void handleReloadProject()}
         onOpenSearch={() => setIsSearchOpen(true)}
+        onOpenStacktrace={() => setIsStacktraceOpen(true)}
         onAutoLayout={handleAutoLayout}
         onFitView={handleFitView}
         onClearCanvas={handleClearCanvas}
@@ -654,15 +1187,57 @@ export function App() {
         </div>
       )}
 
+      {!bannerError && activeTraceSummary && (
+        <div className="shrink-0 border-b border-[#E5484D]/25 bg-[#161012] px-4 py-1.5 text-[12px] text-[#E3E4E8] flex items-center justify-between gap-3 z-20">
+          <div className="flex items-center gap-2 min-w-0">
+            <Bug className="h-3.5 w-3.5 shrink-0 text-[#E5484D]" />
+            <span className="font-mono text-[11.5px] text-[#F2B8B5] truncate">
+              {activeTraceSummary.exceptionHeader ?? 'Stacktrace ativa'}
+            </span>
+            <span className="text-[#5C6066]">·</span>
+            <span className="font-mono text-[11px] text-[#8A8F98] shrink-0 tabular-nums">
+              {activeTraceSummary.matchedCount}/{activeTraceSummary.totalFrames} frames do projeto
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleClearTraceHighlight}
+            className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
+          >
+            Limpar destaque
+          </button>
+        </div>
+      )}
+
+      {!bannerError && !activeTraceSummary && bannerNotice && (
+        <div className="shrink-0 border-b border-[#5E6AD2]/25 bg-[#11131C] px-4 py-1.5 text-[12px] text-[#C8CBD0] flex items-center justify-between gap-3 z-20">
+          <span className="truncate">{bannerNotice}</span>
+          <button
+            type="button"
+            onClick={() => setBannerNotice(null)}
+            className="rounded p-0.5 text-[#8A8F98] hover:text-[#F7F8F8] cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       <div className="flex-1 flex min-h-0 relative">
         {isLoaded && isSidebarOpen && (
           <LeftSidebar
             entryPoints={entryPoints}
             openNodes={decoratedNodes}
             activeNodeId={highlightedNodeId}
+            savedFlows={savedFlows}
+            activeFlowId={activeFlowId}
+            idePreference={idePreference}
             onSelectEntryPoint={(method) => void handleOpenRootMethod(method)}
             onFocusOpenNode={handleFocusOpenNode}
             onCloseOpenNode={handleCloseNode}
+            onSaveFlow={handleSaveFlow}
+            onLoadFlow={(flow) => void handleLoadFlow(flow)}
+            onDeleteFlow={handleDeleteFlow}
+            onToggleIdePreference={handleToggleIdePreference}
           />
         )}
 
@@ -705,6 +1280,13 @@ export function App() {
         entryPointCount={projectStatus?.stats?.entryPointCount ?? entryPoints.length}
         onClose={() => setIsSearchOpen(false)}
         onSelectMethod={(method) => void handleOpenRootMethod(method)}
+      />
+
+      <StacktraceModal
+        isOpen={isStacktraceOpen}
+        hasExistingNodes={decoratedNodes.length > 0}
+        onClose={() => setIsStacktraceOpen(false)}
+        onApplyStacktrace={handleApplyStacktrace}
       />
     </div>
   );

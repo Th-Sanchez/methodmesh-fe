@@ -2,9 +2,11 @@ import type {
   ApiErrorResponse,
   HealthResponse,
   MethodDetailResponse,
+  MethodExpandResponse,
   MethodSearchResponse,
   ProjectLoadResponse,
   ProjectStatusResponse,
+  StacktraceResolveResponse,
 } from '../types/api';
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
@@ -98,4 +100,24 @@ export function searchMethods(params: SearchMethodsParams = {}): Promise<MethodS
 export function getMethodDetail(methodId: string): Promise<MethodDetailResponse> {
   const searchParams = new URLSearchParams({ id: methodId });
   return requestJson<MethodDetailResponse>(`/api/methods?${searchParams.toString()}`);
+}
+
+export function expandMethodGraph(
+  methodId: string,
+  maxDepth = 2,
+  maxNodes = 30,
+): Promise<MethodExpandResponse> {
+  const searchParams = new URLSearchParams({
+    id: methodId,
+    maxDepth: String(maxDepth),
+    maxNodes: String(maxNodes),
+  });
+  return requestJson<MethodExpandResponse>(`/api/methods/expand?${searchParams.toString()}`);
+}
+
+export function resolveStacktrace(stacktrace: string): Promise<StacktraceResolveResponse> {
+  return requestJson<StacktraceResolveResponse>('/api/project/stacktrace', {
+    method: 'POST',
+    body: JSON.stringify({ stacktrace }),
+  });
 }
