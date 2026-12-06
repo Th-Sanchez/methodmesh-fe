@@ -16,6 +16,7 @@ export type ResolutionKind =
   | 'INTERFACE_MULTI_IMPL'
   | 'INTERFACE_NO_IMPL'
   | 'EVENT_LISTENER'
+  | 'CROSS_SERVICE'
   | 'EXTERNAL'
   | 'UNRESOLVED';
 
@@ -61,6 +62,7 @@ export interface ProjectLoadResponse {
   entryPoints: MethodSummaryDto[];
   warnings: string[];
   includeTests?: boolean;
+  additionalProjectPaths?: string[];
 }
 
 export interface ProjectStatusResponse {
@@ -71,6 +73,7 @@ export interface ProjectStatusResponse {
   indexedAt: string | null;
   stats: ProjectStatsDto | null;
   includeTests?: boolean;
+  additionalProjectPaths?: string[];
 }
 
 export interface MethodSearchResponse {
@@ -274,6 +277,7 @@ export interface ExpandedEdgeDto {
   relativeLine: number;
   targetMethodId: string;
   isAsyncEvent?: boolean;
+  isCrossService?: boolean;
 }
 
 export interface MethodExpandResponse {

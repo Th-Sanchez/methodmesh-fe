@@ -34,11 +34,13 @@ interface TopBarProps {
   isReloading: boolean;
   apiOnline: boolean;
   isLiveConnected: boolean;
+  isDemoActive: boolean;
   hasCanvasNodes: boolean;
   isSidebarOpen: boolean;
   groupBy: GroupByMode;
   onToggleSidebar: () => void;
-  onLoadProject: (path: string) => void;
+  onLoadProject: (path: string, additionalProjectPaths?: string[]) => void;
+  onExitDemo: () => void;
   onReloadProject: () => void;
   onToggleIncludeTests: () => void;
   onOpenSearch: () => void;
@@ -70,11 +72,13 @@ export function TopBar({
   isReloading,
   apiOnline,
   isLiveConnected,
+  isDemoActive,
   hasCanvasNodes,
   isSidebarOpen,
   groupBy,
   onToggleSidebar,
   onLoadProject,
+  onExitDemo,
   onReloadProject,
   onToggleIncludeTests,
   onOpenSearch,
@@ -97,8 +101,15 @@ export function TopBar({
   onRedo,
 }: TopBarProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [additionalPathsText, setAdditionalPathsText] = useState('');
   const switcherRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (switcherOpen && projectStatus?.additionalProjectPaths) {
+      setAdditionalPathsText(projectStatus.additionalProjectPaths.join('\n'));
+    }
+  }, [switcherOpen, projectStatus?.additionalProjectPaths]);
 
   useEffect(() => {
     if (!switcherOpen) {
@@ -128,8 +139,12 @@ export function TopBar({
     if (!projectPathInput.trim() || isLoadingProject) {
       return;
     }
+    const additionalPaths = additionalPathsText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
     setSwitcherOpen(false);
-    onLoadProject(projectPathInput.trim());
+    onLoadProject(projectPathInput.trim(), additionalPaths.length > 0 ? additionalPaths : undefined);
   };
 
   const isLoaded = Boolean(projectStatus?.loaded);
@@ -258,6 +273,19 @@ export function TopBar({
                     Carregar
                   </button>
                 </div>
+
+                <div className="mt-2.5">
+                  <label className="block text-[10.5px] font-medium text-[#6E727B] mb-1">
+                    Serviços adicionais (opcional · Cross-Service Mesh — 1 caminho por linha)
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={additionalPathsText}
+                    onChange={(e) => setAdditionalPathsText(e.target.value)}
+                    placeholder="C:\Users\...\billing-service"
+                    className="w-full rounded-md border border-white/[0.08] bg-[#0C0D0F] px-2.5 py-1.5 font-mono text-[11px] text-[#C8CBD0] placeholder:text-[#464952] focus:border-[#2DD4BF] focus:outline-none resize-y"
+                  />
+                </div>
               </form>
 
               {recentProjects.length > 0 && (
@@ -299,6 +327,19 @@ export function TopBar({
             </div>
           )}
         </div>
+
+        {isDemoActive && (
+          <button
+            type="button"
+            onClick={onExitDemo}
+            title="Sair do Modo Demo estático e voltar para o backend local"
+            className="h-7 inline-flex items-center gap-1.5 rounded-md border border-[#2DD4BF]/35 bg-[#2DD4BF]/10 px-2.5 text-[11.5px] font-medium text-[#5EEAD4] hover:bg-[#2DD4BF]/20 transition cursor-pointer shrink-0"
+          >
+            <span>Demo</span>
+            <span className="text-[#2DD4BF]/60">·</span>
+            <span>Sair</span>
+          </button>
+        )}
       </div>
 
       {/* Right: Quiet Monochrome Canvas Controls + Search Trigger */}

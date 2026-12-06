@@ -10,6 +10,7 @@ import {
   reloadProject,
   saveRepoFlow,
   searchMethods,
+  setDemoMode,
 } from '../api/client';
 import type { MethodFlowEdge, MethodFlowNode, NoteFlowNode } from '../canvas/types';
 import type {
@@ -89,11 +90,46 @@ export function useProjectWorkspace({
   const [isLoadingProject, setIsLoadingProject] = useState(false);
   const [isReloading, setIsReloading] = useState(false);
   const [isLiveConnected, setIsLiveConnected] = useState(false);
+  const [isDemoActive, setIsDemoActive] = useState(false);
 
   const projectStatusRef = useRef<ProjectStatusResponse | null>(projectStatus);
   projectStatusRef.current = projectStatus;
 
+  const handleEnterDemoMode = useCallback(async () => {
+    setIsInitializing(true);
+    setBannerError(null);
+    try {
+      setDemoMode(true);
+      setIsDemoActive(true);
+      setApiOnline(true);
+      const demo = await import('../demo/demoRuntime');
+      const status = demo.getDemoStatus();
+      const loadRes = demo.getDemoLoadResponse();
+      setProjectStatus(status);
+      setProjectPathInput(status.projectPath ?? '');
+      setEntryPoints(loadRes.entryPoints);
+      setSavedFlows(loadSavedFlows(demo.DEMO_PROJECT_PATH));
+      setRepoFlows([]);
+      setActiveFlowId(null);
+      resetOverlays();
+      await restoreCanvasSnapshot(demo.getDemoInitialSnapshot());
+      setBannerNotice(
+        'Modo Demo Estático ativo (Zero-Install): explore o Cross-Service Mesh Java + Kotlin, Blast Radius, Data Flow, Diff e Telemetria sem backend local.',
+      );
+    } finally {
+      setIsInitializing(false);
+    }
+  }, [resetOverlays, restoreCanvasSnapshot, setActiveFlowId, setBannerError, setBannerNotice]);
+
   const hydrateFromBackend = useCallback(async () => {
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('demo') === 'true') {
+      await handleEnterDemoMode();
+      return;
+    }
+
+    setDemoMode(false);
+    setIsDemoActive(false);
     setIsInitializing(true);
     setBannerError(null);
     try {
@@ -117,7 +153,6 @@ export function useProjectWorkspace({
           await restoreCanvasSnapshot(autoSaved);
         }
 
-        const urlParams = new URLSearchParams(window.location.search);
         const openFile = urlParams.get('openFile');
         const openLineRaw = urlParams.get('openLine');
         if (openFile && openLineRaw) {
@@ -141,7 +176,19 @@ export function useProjectWorkspace({
     } finally {
       setIsInitializing(false);
     }
-  }, [openAtLocation, restoreCanvasSnapshot, setBannerError]);
+  }, [handleEnterDemoMode, openAtLocation, restoreCanvasSnapshot, setBannerError]);
+
+  const handleExitDemoMode = useCallback(() => {
+    setDemoMode(false);
+    setIsDemoActive(false);
+    setBannerNotice(null);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('demo')) {
+      url.searchParams.delete('demo');
+      window.history.replaceState({}, '', url.toString());
+    }
+    void hydrateFromBackend();
+  }, [hydrateFromBackend, setBannerNotice]);
 
   useEffect(() => {
     void hydrateFromBackend();
@@ -172,7 +219,7 @@ export function useProjectWorkspace({
 
   // Live reload via backend File Watcher SSE stream
   useEffect(() => {
-    if (!apiOnline || !projectStatus?.loaded) {
+    if (!apiOnline || !projectStatus?.loaded || isDemoActive) {
       setIsLiveConnected(false);
       return;
     }
@@ -228,7 +275,7 @@ export function useProjectWorkspace({
       setIsLiveConnected(false);
       eventSource.close();
     };
-  }, [apiOnline, projectStatus?.loaded, projectStatus?.projectPath, refreshOpenNodes, setBannerNotice]);
+  }, [apiOnline, isDemoActive, projectStatus?.loaded, projectStatus?.projectPath, refreshOpenNodes, setBannerNotice]);
 
   // Auto-save current canvas per project (debounced)
   useEffect(() => {
@@ -255,6 +302,7 @@ export function useProjectWorkspace({
           target: e.target,
           isStacktrace: e.data?.isStacktrace,
           isAsyncEvent: e.data?.isAsyncEvent,
+          isCrossService: e.data?.isCrossService,
         })),
         collapsedNodeIds: [...collapsedNodeIds],
         notes: noteNodes.map((n) => ({
@@ -287,12 +335,14 @@ export function useProjectWorkspace({
   }, [projectStatus?.loaded, onToggleSearchShortcut]);
 
   const handleLoadProject = useCallback(
-    async (path: string) => {
+    async (path: string, additionalProjectPaths?: string[]) => {
+      setDemoMode(false);
+      setIsDemoActive(false);
       setIsLoadingProject(true);
       setBannerError(null);
       setBannerNotice(null);
       try {
-        const result = await loadProject(path);
+        const result = await loadProject(path, undefined, additionalProjectPaths);
         setApiOnline(true);
         setProjectStatus({
           loaded: true,
@@ -302,6 +352,7 @@ export function useProjectWorkspace({
           indexedAt: result.indexedAt,
           stats: result.stats,
           includeTests: Boolean(result.includeTests),
+          additionalProjectPaths: result.additionalProjectPaths ?? [],
         });
         setEntryPoints(result.entryPoints);
         setProjectPathInput(result.projectPath);
@@ -482,7 +533,10 @@ export function useProjectWorkspace({
     isLoadingProject,
     isReloading,
     isLiveConnected,
+    isDemoActive,
     hydrateFromBackend,
+    handleEnterDemoMode,
+    handleExitDemoMode,
     handleLoadProject,
     handleReloadProject,
     handleToggleIncludeTests,

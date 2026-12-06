@@ -23,6 +23,20 @@ import type {
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 
+let demoModeEnabled = false;
+
+export function isDemoMode(): boolean {
+  return demoModeEnabled;
+}
+
+export function setDemoMode(enabled: boolean): void {
+  demoModeEnabled = enabled;
+}
+
+function loadDemoRuntime() {
+  return import('../demo/demoRuntime');
+}
+
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -71,27 +85,45 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   return response.json() as Promise<T>;
 }
 
-export function fetchHealth(): Promise<HealthResponse> {
+export async function fetchHealth(): Promise<HealthResponse> {
+  if (demoModeEnabled) {
+    return { status: 'UP', service: 'methodmesh-demo', timestamp: new Date().toISOString() };
+  }
   return requestJson<HealthResponse>('/api/health');
 }
 
-export function getProjectStatus(): Promise<ProjectStatusResponse> {
+export async function getProjectStatus(): Promise<ProjectStatusResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).getDemoStatus();
+  }
   return requestJson<ProjectStatusResponse>('/api/project/status');
 }
 
-export function loadProject(
+export async function loadProject(
   projectPath: string,
   includeTests?: boolean,
+  additionalProjectPaths?: string[],
 ): Promise<ProjectLoadResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).getDemoLoadResponse();
+  }
+  const body: Record<string, unknown> = { projectPath };
+  if (includeTests !== undefined) {
+    body.includeTests = includeTests;
+  }
+  if (additionalProjectPaths && additionalProjectPaths.length > 0) {
+    body.additionalProjectPaths = additionalProjectPaths;
+  }
   return requestJson<ProjectLoadResponse>('/api/project/load', {
     method: 'POST',
-    body: JSON.stringify(
-      includeTests === undefined ? { projectPath } : { projectPath, includeTests },
-    ),
+    body: JSON.stringify(body),
   });
 }
 
-export function reloadProject(includeTests?: boolean): Promise<ProjectLoadResponse> {
+export async function reloadProject(includeTests?: boolean): Promise<ProjectLoadResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).getDemoLoadResponse();
+  }
   const qs =
     includeTests === undefined ? '' : `?includeTests=${includeTests ? 'true' : 'false'}`;
   return requestJson<ProjectLoadResponse>(`/api/project/reload${qs}`, {
@@ -105,7 +137,16 @@ export interface SearchMethodsParams {
   limit?: number;
 }
 
-export function searchMethods(params: SearchMethodsParams = {}): Promise<MethodSearchResponse> {
+export async function searchMethods(
+  params: SearchMethodsParams = {},
+): Promise<MethodSearchResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).searchDemoMethods(
+      params.q,
+      Boolean(params.onlyEntryPoints),
+      params.limit,
+    );
+  }
   const searchParams = new URLSearchParams();
   if (params.q && params.q.trim().length > 0) {
     searchParams.set('q', params.q.trim());
@@ -120,7 +161,10 @@ export function searchMethods(params: SearchMethodsParams = {}): Promise<MethodS
   return requestJson<MethodSearchResponse>(`/api/project/methods${qs ? `?${qs}` : ''}`);
 }
 
-export function getMethodDetail(methodId: string): Promise<MethodDetailResponse> {
+export async function getMethodDetail(methodId: string): Promise<MethodDetailResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).getDemoMethodDetail(methodId);
+  }
   const searchParams = new URLSearchParams({ id: methodId });
   return requestJson<MethodDetailResponse>(`/api/methods?${searchParams.toString()}`);
 }
@@ -133,11 +177,14 @@ export function locateMethod(filePath: string, line: number): Promise<MethodDeta
   return requestJson<MethodDetailResponse>(`/api/methods/locate?${searchParams.toString()}`);
 }
 
-export function expandMethodGraph(
+export async function expandMethodGraph(
   methodId: string,
   maxDepth = 2,
   maxNodes = 30,
 ): Promise<MethodExpandResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).expandDemoMethodGraph(methodId, maxDepth, maxNodes);
+  }
   const searchParams = new URLSearchParams({
     id: methodId,
     maxDepth: String(maxDepth),
@@ -146,14 +193,20 @@ export function expandMethodGraph(
   return requestJson<MethodExpandResponse>(`/api/methods/expand?${searchParams.toString()}`);
 }
 
-export function resolveStacktrace(stacktrace: string): Promise<StacktraceResolveResponse> {
+export async function resolveStacktrace(stacktrace: string): Promise<StacktraceResolveResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).resolveDemoStacktrace();
+  }
   return requestJson<StacktraceResolveResponse>('/api/project/stacktrace', {
     method: 'POST',
     body: JSON.stringify({ stacktrace }),
   });
 }
 
-export function getTypeDetail(fqn: string): Promise<TypeDetailResponse> {
+export async function getTypeDetail(fqn: string): Promise<TypeDetailResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).getDemoTypeDetail(fqn);
+  }
   const searchParams = new URLSearchParams({ fqn });
   return requestJson<TypeDetailResponse>(`/api/types?${searchParams.toString()}`);
 }
@@ -162,12 +215,15 @@ export function getProjectEventsUrl(): string {
   return `${API_BASE_URL}/api/project/events`;
 }
 
-export function findMethodPaths(
+export async function findMethodPaths(
   fromMethodId: string,
   toMethodId: string,
   maxDepth = 8,
   maxPaths = 5,
 ): Promise<MethodPathsResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).findDemoMethodPaths(fromMethodId, toMethodId, maxDepth);
+  }
   const searchParams = new URLSearchParams({
     from: fromMethodId,
     to: toMethodId,
@@ -177,11 +233,17 @@ export function findMethodPaths(
   return requestJson<MethodPathsResponse>(`/api/methods/paths?${searchParams.toString()}`);
 }
 
-export function getGitRefs(): Promise<GitRefsResponse> {
+export async function getGitRefs(): Promise<GitRefsResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).getDemoGitRefs();
+  }
   return requestJson<GitRefsResponse>('/api/project/git/refs');
 }
 
-export function getGitDiff(baseRef?: string): Promise<GitDiffResponse> {
+export async function getGitDiff(baseRef?: string): Promise<GitDiffResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).getDemoGitDiff(baseRef);
+  }
   const searchParams = new URLSearchParams();
   if (baseRef && baseRef.trim().length > 0) {
     searchParams.set('base', baseRef.trim());
@@ -190,7 +252,10 @@ export function getGitDiff(baseRef?: string): Promise<GitDiffResponse> {
   return requestJson<GitDiffResponse>(`/api/project/git/diff${qs ? `?${qs}` : ''}`);
 }
 
-export function listRepoFlows(): Promise<RepoFlowSummaryDto[]> {
+export async function listRepoFlows(): Promise<RepoFlowSummaryDto[]> {
+  if (demoModeEnabled) {
+    return [];
+  }
   return requestJson<RepoFlowSummaryDto[]>('/api/project/flows');
 }
 
@@ -211,29 +276,38 @@ export function deleteRepoFlow(flowId: string): Promise<void> {
   });
 }
 
-export function traceMethodDataFlow(
+export async function traceMethodDataFlow(
   methodId: string,
   symbol: string,
   canvasMethodIds: string[],
 ): Promise<DataFlowResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).traceDemoDataFlow(methodId, symbol, canvasMethodIds);
+  }
   return requestJson<DataFlowResponse>('/api/methods/dataflow', {
     method: 'POST',
     body: JSON.stringify({ methodId, symbol, canvasMethodIds }),
   });
 }
 
-export function analyzeCanvasWithAi(request: AiAnalyzeRequest): Promise<AiAnalyzeResponse> {
+export async function analyzeCanvasWithAi(request: AiAnalyzeRequest): Promise<AiAnalyzeResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).analyzeDemoWithAi(request);
+  }
   return requestJson<AiAnalyzeResponse>('/api/ai/analyze', {
     method: 'POST',
     body: JSON.stringify(request),
   });
 }
 
-export function analyzeMethodImpact(
+export async function analyzeMethodImpact(
   methodId: string,
   maxDepth = 6,
   maxNodes = 40,
 ): Promise<MethodImpactResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).analyzeDemoImpact(methodId, maxDepth, maxNodes);
+  }
   const searchParams = new URLSearchParams({
     id: methodId,
     maxDepth: String(maxDepth),
@@ -242,11 +316,17 @@ export function analyzeMethodImpact(
   return requestJson<MethodImpactResponse>(`/api/methods/impact?${searchParams.toString()}`);
 }
 
-export function getProjectDiagnostics(): Promise<ProjectDiagnosticsResponse> {
+export async function getProjectDiagnostics(): Promise<ProjectDiagnosticsResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).getDemoDiagnostics();
+  }
   return requestJson<ProjectDiagnosticsResponse>('/api/project/diagnostics');
 }
 
-export function analyzeTelemetryTrace(rawJson: string): Promise<TelemetryTraceResponse> {
+export async function analyzeTelemetryTrace(rawJson: string): Promise<TelemetryTraceResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).analyzeDemoTelemetryTrace();
+  }
   return requestJson<TelemetryTraceResponse>('/api/project/telemetry/trace', {
     method: 'POST',
     body: JSON.stringify({ rawJson }),

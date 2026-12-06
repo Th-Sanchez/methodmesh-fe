@@ -44,6 +44,12 @@ describe('canvas/edges', () => {
     const traceEdge = buildEdge('A', 7, 'D', { isStacktrace: true });
     expect(traceEdge.style?.stroke).toBe('#A83B40');
     expect(traceEdge.data?.isStacktrace).toBe(true);
+
+    const meshEdge = buildEdge('A', 9, 'E', { isCrossService: true });
+    expect(meshEdge.style?.stroke).toBe('#2DD4BF');
+    expect(meshEdge.style?.strokeDasharray).toBe('7 4');
+    expect(meshEdge.label).toBe('mesh');
+    expect(meshEdge.data?.isCrossService).toBe(true);
   });
 
   it('matches caller outgoing calls by direct target or resolved implementation and falls back to line 1', () => {
@@ -75,11 +81,11 @@ describe('canvas/edges', () => {
     ]);
 
     expect(findCallerCallMatches(caller, 'com.acme.L#on(E)')).toEqual([
-      { relativeLine: 2, isAsyncEvent: false },
-      { relativeLine: 6, isAsyncEvent: true },
+      { relativeLine: 2, isAsyncEvent: false, isCrossService: false },
+      { relativeLine: 6, isAsyncEvent: true, isCrossService: false },
     ]);
     expect(findCallerCallMatches(caller, 'com.acme.Other#x()')).toEqual([
-      { relativeLine: 1, isAsyncEvent: false },
+      { relativeLine: 1, isAsyncEvent: false, isCrossService: false },
     ]);
   });
 

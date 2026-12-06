@@ -5,6 +5,7 @@ import type { MethodFlowEdge } from './types';
 export interface EdgeBuildOptions {
   isStacktrace?: boolean;
   isAsyncEvent?: boolean;
+  isCrossService?: boolean;
 }
 
 export function buildEdge(
@@ -13,10 +14,22 @@ export function buildEdge(
   targetMethodId: string,
   options: EdgeBuildOptions = {},
 ): MethodFlowEdge {
-  const { isStacktrace = false, isAsyncEvent = false } = options;
+  const { isStacktrace = false, isAsyncEvent = false, isCrossService = false } = options;
   const edgeId = `${sourceMethodId}::line-${relativeLine}::${targetMethodId}`;
-  const defaultColor = isStacktrace ? '#A83B40' : isAsyncEvent ? '#8867C6' : '#3A3D45';
-  const markerColor = isStacktrace ? '#C9474D' : isAsyncEvent ? '#9D7CD8' : '#4A4D56';
+  const defaultColor = isStacktrace
+    ? '#A83B40'
+    : isCrossService
+      ? '#2DD4BF'
+      : isAsyncEvent
+        ? '#8867C6'
+        : '#3A3D45';
+  const markerColor = isStacktrace
+    ? '#C9474D'
+    : isCrossService
+      ? '#5EEAD4'
+      : isAsyncEvent
+        ? '#9D7CD8'
+        : '#4A4D56';
 
   return {
     id: edgeId,
@@ -25,6 +38,15 @@ export function buildEdge(
     target: targetMethodId,
     targetHandle: 'header',
     type: 'default',
+    label: isCrossService ? 'mesh' : undefined,
+    labelStyle: isCrossService
+      ? { fill: '#5EEAD4', fontSize: 10, fontFamily: 'monospace', fontWeight: 600 }
+      : undefined,
+    labelBgStyle: isCrossService
+      ? { fill: '#0C1618', fillOpacity: 0.9, stroke: 'rgba(45, 212, 191, 0.35)' }
+      : undefined,
+    labelBgPadding: isCrossService ? [4, 2] : undefined,
+    labelBgBorderRadius: isCrossService ? 3 : undefined,
     markerEnd: {
       type: MarkerType.ArrowClosed,
       color: markerColor,
@@ -33,13 +55,14 @@ export function buildEdge(
     },
     style: {
       stroke: defaultColor,
-      strokeWidth: isStacktrace ? 1.75 : 1.5,
-      strokeDasharray: isAsyncEvent ? '5 4' : undefined,
+      strokeWidth: isStacktrace || isCrossService ? 1.75 : 1.5,
+      strokeDasharray: isCrossService ? '7 4' : isAsyncEvent ? '5 4' : undefined,
     },
     data: {
       relativeLine,
       isStacktrace,
       isAsyncEvent,
+      isCrossService,
     },
   };
 }
@@ -47,8 +70,8 @@ export function buildEdge(
 export function findCallerCallMatches(
   caller: MethodDetailResponse,
   targetMethodId: string,
-): Array<{ relativeLine: number; isAsyncEvent: boolean }> {
-  const byLine = new Map<number, boolean>();
+): Array<{ relativeLine: number; isAsyncEvent: boolean; isCrossService: boolean }> {
+  const byLine = new Map<number, { isAsyncEvent: boolean; isCrossService: boolean }>();
   for (const call of caller.outgoingCalls) {
     if (!call.isProjectCode) {
       continue;
@@ -58,15 +81,24 @@ export function findCallerCallMatches(
       call.resolvedTargets.some((t) => t.methodId === targetMethodId);
     if (matchesTarget) {
       const isEvent = call.resolutionKind === 'EVENT_LISTENER';
-      byLine.set(call.relativeLine, (byLine.get(call.relativeLine) ?? false) || isEvent);
+      const isCross = call.resolutionKind === 'CROSS_SERVICE';
+      const prev = byLine.get(call.relativeLine);
+      byLine.set(call.relativeLine, {
+        isAsyncEvent: (prev?.isAsyncEvent ?? false) || isEvent,
+        isCrossService: (prev?.isCrossService ?? false) || isCross,
+      });
     }
   }
   if (byLine.size === 0) {
-    return [{ relativeLine: 1, isAsyncEvent: false }];
+    return [{ relativeLine: 1, isAsyncEvent: false, isCrossService: false }];
   }
   return [...byLine.entries()]
     .sort((a, b) => a[0] - b[0])
-    .map(([relativeLine, isAsyncEvent]) => ({ relativeLine, isAsyncEvent }));
+    .map(([relativeLine, flags]) => ({
+      relativeLine,
+      isAsyncEvent: flags.isAsyncEvent,
+      isCrossService: flags.isCrossService,
+    }));
 }
 
 export function decorateEdgesForHover(
@@ -98,9 +130,11 @@ export function decorateEdgesForHover(
     const isActive = (matchesCallLine || matchesNode) && inSpotlight;
     const activeColor = edge.data?.isStacktrace
       ? '#E5484D'
-      : edge.data?.isAsyncEvent
-        ? '#9D7CD8'
-        : '#5E6AD2';
+      : edge.data?.isCrossService
+        ? '#2DD4BF'
+        : edge.data?.isAsyncEvent
+          ? '#9D7CD8'
+          : '#5E6AD2';
 
     if (!inSpotlight) {
       return {

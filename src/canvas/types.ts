@@ -56,6 +56,7 @@ export interface MethodNodeData extends Record<string, unknown> {
     targetMethodId: string,
     callId: string,
     isAsyncEvent?: boolean,
+    isCrossService?: boolean,
   ) => void;
   onExpandMultipleTargets: (
     sourceMethodId: string,
@@ -63,6 +64,7 @@ export interface MethodNodeData extends Record<string, unknown> {
     targetMethodIds: string[],
     callId: string,
     isAsyncEvent?: boolean,
+    isCrossService?: boolean,
   ) => void;
   onExpandCaller: (targetMethodId: string, callerMethodId: string) => void;
   onExpandAllCallers: (targetMethodId: string, callerMethodIds: string[]) => void;
@@ -109,6 +111,7 @@ export interface CallEdgeData extends Record<string, unknown> {
   callExpression?: string;
   isStacktrace?: boolean;
   isAsyncEvent?: boolean;
+  isCrossService?: boolean;
 }
 
 export type MethodFlowEdge = Edge<CallEdgeData>;

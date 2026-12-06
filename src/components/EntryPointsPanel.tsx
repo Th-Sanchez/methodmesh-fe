@@ -1,5 +1,5 @@
 import { type FormEvent } from 'react';
-import { ArrowRight, FolderOpen, History, Loader2, Search } from 'lucide-react';
+import { ArrowRight, FolderOpen, History, Loader2, Play, Search } from 'lucide-react';
 import type { MethodSummaryDto, ProjectStatusResponse } from '../types/api';
 import { getTypeRoleMeta } from '../utils/typeBadges';
 
@@ -11,6 +11,7 @@ interface EntryPointsPanelProps {
   isLoadingProject: boolean;
   onProjectPathChange: (value: string) => void;
   onLoadProject: (path: string) => void;
+  onEnterDemo: () => void;
   onSelectMethod: (method: MethodSummaryDto) => void;
   onOpenSearch: () => void;
 }
@@ -23,6 +24,7 @@ export function EntryPointsPanel({
   isLoadingProject,
   onProjectPathChange,
   onLoadProject,
+  onEnterDemo,
   onSelectMethod,
   onOpenSearch,
 }: EntryPointsPanelProps) {
@@ -77,6 +79,20 @@ export function EntryPointsPanel({
                 )}
               </button>
             </form>
+
+            <div className="mt-4 pt-3.5 border-t border-white/[0.06] flex items-center justify-between gap-3">
+              <span className="text-[11.5px] text-[#6E727B]">
+                Sem projeto local agora? Experimente o playground estático.
+              </span>
+              <button
+                type="button"
+                onClick={onEnterDemo}
+                className="shrink-0 inline-flex items-center gap-1.5 rounded-md border border-[#2DD4BF]/35 bg-[#2DD4BF]/10 px-2.5 py-1.5 text-[11.5px] font-medium text-[#5EEAD4] hover:bg-[#2DD4BF]/20 transition cursor-pointer"
+              >
+                <Play className="h-3 w-3" />
+                Abrir Demo Interativa
+              </button>
+            </div>
           </div>
 
           {recentProjects.length > 0 && (

@@ -33,6 +33,13 @@ function getDataFlowRoleShort(role: DataFlowRole): string {
 function getCallTooltip(call: OutgoingCallDto): string {
   const first = call.resolvedTargets[0];
   switch (call.resolutionKind) {
+    case 'CROSS_SERVICE':
+      if (call.resolvedTargets.length > 1) {
+        return `Cross-Service Mesh (${call.resolvedTargets.length} destinos) — clique para escolher`;
+      }
+      return first
+        ? `Cross-Service Mesh → ${first.className} (${first.packageName})`
+        : `Abrir destino cross-service`;
     case 'EVENT_LISTENER':
       if (call.resolvedTargets.length > 1) {
         return `${call.resolvedTargets.length} listeners de evento — clique para escolher`;
@@ -77,6 +84,7 @@ interface MethodCodeBodyProps {
     targetMethodId: string,
     callId: string,
     isAsyncEvent?: boolean,
+    isCrossService?: boolean,
   ) => void;
   onExpandMultipleTargets: (
     sourceMethodId: string,
@@ -84,6 +92,7 @@ interface MethodCodeBodyProps {
     targetMethodIds: string[],
     callId: string,
     isAsyncEvent?: boolean,
+    isCrossService?: boolean,
   ) => void;
   onHoverCallLine: (sourceMethodId: string, relativeLine: number | null) => void;
 }
@@ -237,6 +246,7 @@ export function MethodCodeBody({
                       call.resolutionKind === 'INTERFACE_MULTI_IMPL' &&
                       call.resolvedTargets.length > 1;
                     const isEvent = call.resolutionKind === 'EVENT_LISTENER';
+                    const isCrossService = call.resolutionKind === 'CROSS_SERVICE';
 
                     return (
                       <button
@@ -248,15 +258,19 @@ export function MethodCodeBody({
                           onCallClick(call);
                         }}
                         className={`nodrag inline-flex items-center gap-1 rounded-[3px] px-0.5 -mx-0.5 transition cursor-pointer underline underline-offset-[3px] ${
-                          isEvent
+                          isCrossService
                             ? isExpanded
-                              ? 'decoration-dashed decoration-[#9D7CD8] bg-[#9D7CD8]/15 hover:bg-[#9D7CD8]/25'
-                              : 'decoration-dashed decoration-[#9D7CD8]/75 hover:decoration-[#9D7CD8] hover:bg-white/[0.06]'
-                            : isExpanded
-                              ? 'decoration-[#5E6AD2] bg-[#5E6AD2]/15 hover:bg-[#5E6AD2]/25'
-                              : isMulti
-                                ? 'decoration-[#E5A93B]/65 hover:decoration-[#E5A93B] hover:bg-white/[0.06]'
-                                : 'decoration-white/25 hover:decoration-[#5E6AD2] hover:bg-white/[0.06]'
+                              ? 'decoration-dashed decoration-[#2DD4BF] bg-[#2DD4BF]/15 hover:bg-[#2DD4BF]/25'
+                              : 'decoration-dashed decoration-[#2DD4BF]/80 hover:decoration-[#2DD4BF] hover:bg-[#2DD4BF]/10'
+                            : isEvent
+                              ? isExpanded
+                                ? 'decoration-dashed decoration-[#9D7CD8] bg-[#9D7CD8]/15 hover:bg-[#9D7CD8]/25'
+                                : 'decoration-dashed decoration-[#9D7CD8]/75 hover:decoration-[#9D7CD8] hover:bg-white/[0.06]'
+                              : isExpanded
+                                ? 'decoration-[#5E6AD2] bg-[#5E6AD2]/15 hover:bg-[#5E6AD2]/25'
+                                : isMulti
+                                  ? 'decoration-[#E5A93B]/65 hover:decoration-[#E5A93B] hover:bg-white/[0.06]'
+                                  : 'decoration-white/25 hover:decoration-[#5E6AD2] hover:bg-white/[0.06]'
                         }`}
                         style={{ color: seg.color }}
                       >

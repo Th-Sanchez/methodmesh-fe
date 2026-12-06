@@ -402,6 +402,7 @@ export function useCanvasGraph({
       targetMethodId: string,
       callId: string,
       isAsyncEvent?: boolean,
+      isCrossService?: boolean,
     ) => void
   >(() => {});
   const expandMultipleRef = useRef<
@@ -411,6 +412,7 @@ export function useCanvasGraph({
       targetMethodIds: string[],
       callId: string,
       isAsyncEvent?: boolean,
+      isCrossService?: boolean,
     ) => void
   >(() => {});
   const expandCallerRef = useRef<(targetMethodId: string, callerMethodId: string) => void>(
@@ -446,10 +448,10 @@ export function useCanvasGraph({
         dataFlowInfo: null,
         telemetryInfo: null,
         extraSourceHandleLines: [],
-        onExpandTarget: (src, line, tgt, cid, isAsyncEvent) =>
-          expandTargetRef.current(src, line, tgt, cid, isAsyncEvent),
-        onExpandMultipleTargets: (src, line, tgts, cid, isAsyncEvent) =>
-          expandMultipleRef.current(src, line, tgts, cid, isAsyncEvent),
+        onExpandTarget: (src, line, tgt, cid, isAsyncEvent, isCrossService) =>
+          expandTargetRef.current(src, line, tgt, cid, isAsyncEvent, isCrossService),
+        onExpandMultipleTargets: (src, line, tgts, cid, isAsyncEvent, isCrossService) =>
+          expandMultipleRef.current(src, line, tgts, cid, isAsyncEvent, isCrossService),
         onExpandCaller: (tgt, caller) => expandCallerRef.current(tgt, caller),
         onExpandAllCallers: (tgt, callers) => expandAllCallersRef.current(tgt, callers),
         onAnalyzeImpact: (mid) => analyzeImpactRef.current(mid),
@@ -483,10 +485,14 @@ export function useCanvasGraph({
       targetMethodId: string,
       callId: string,
       isAsyncEvent = false,
+      isCrossService = false,
     ) => {
       onError(null);
 
-      const nextEdge = buildEdge(sourceMethodId, relativeLine, targetMethodId, { isAsyncEvent });
+      const nextEdge = buildEdge(sourceMethodId, relativeLine, targetMethodId, {
+        isAsyncEvent,
+        isCrossService,
+      });
       setEdges((prev) => (prev.some((e) => e.id === nextEdge.id) ? prev : [...prev, nextEdge]));
 
       const existingNode = nodesRef.current.find((n) => n.id === targetMethodId);
@@ -530,6 +536,7 @@ export function useCanvasGraph({
       targetMethodIds: string[],
       callId: string,
       isAsyncEvent = false,
+      isCrossService = false,
     ) => {
       onError(null);
       const loadingKey = `${sourceMethodId}::${callId}`;
@@ -544,7 +551,10 @@ export function useCanvasGraph({
         setEdges((prev) => {
           const next = [...prev];
           for (const targetId of targetMethodIds) {
-            const edge = buildEdge(sourceMethodId, relativeLine, targetId, { isAsyncEvent });
+            const edge = buildEdge(sourceMethodId, relativeLine, targetId, {
+              isAsyncEvent,
+              isCrossService,
+            });
             if (!next.some((e) => e.id === edge.id)) {
               next.push(edge);
             }
@@ -602,6 +612,7 @@ export function useCanvasGraph({
           for (const match of callMatches) {
             const edge = buildEdge(callerDetail.id, match.relativeLine, targetMethodId, {
               isAsyncEvent: match.isAsyncEvent,
+              isCrossService: match.isCrossService,
             });
             if (!next.some((e) => e.id === edge.id)) {
               next.push(edge);
@@ -660,6 +671,7 @@ export function useCanvasGraph({
             for (const match of matches) {
               const edge = buildEdge(caller.id, match.relativeLine, targetMethodId, {
                 isAsyncEvent: match.isAsyncEvent,
+                isCrossService: match.isCrossService,
               });
               if (!next.some((e) => e.id === edge.id)) {
                 next.push(edge);
@@ -714,6 +726,7 @@ export function useCanvasGraph({
         for (const dto of response.edges) {
           const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId, {
             isAsyncEvent: Boolean(dto.isAsyncEvent),
+            isCrossService: Boolean(dto.isCrossService),
           });
           if (!nextEdges.some((e) => e.id === edge.id)) {
             nextEdges.push(edge);
@@ -747,11 +760,11 @@ export function useCanvasGraph({
     [createFlowNode, onError, onNotice, pulseNodeHighlight],
   );
 
-  expandTargetRef.current = (src, line, tgt, cid, isAsyncEvent) => {
-    void handleExpandTarget(src, line, tgt, cid, isAsyncEvent);
+  expandTargetRef.current = (src, line, tgt, cid, isAsyncEvent, isCrossService) => {
+    void handleExpandTarget(src, line, tgt, cid, isAsyncEvent, isCrossService);
   };
-  expandMultipleRef.current = (src, line, tgts, cid, isAsyncEvent) => {
-    void handleExpandMultipleTargets(src, line, tgts, cid, isAsyncEvent);
+  expandMultipleRef.current = (src, line, tgts, cid, isAsyncEvent, isCrossService) => {
+    void handleExpandMultipleTargets(src, line, tgts, cid, isAsyncEvent, isCrossService);
   };
   expandCallerRef.current = (tgt, caller) => {
     void handleExpandCaller(tgt, caller);
@@ -803,6 +816,7 @@ export function useCanvasGraph({
         for (const dto of result.edges) {
           const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId, {
             isAsyncEvent: Boolean(dto.isAsyncEvent),
+            isCrossService: Boolean(dto.isCrossService),
           });
           if (!nextEdges.some((e) => e.id === edge.id)) {
             nextEdges.push(edge);
@@ -900,6 +914,7 @@ export function useCanvasGraph({
           const edge = buildEdge(pe.source, pe.relativeLine, pe.target, {
             isStacktrace: Boolean(pe.isStacktrace),
             isAsyncEvent: Boolean(pe.isAsyncEvent),
+            isCrossService: Boolean(pe.isCrossService),
           });
           if (!restoredEdges.some((e) => e.id === edge.id)) {
             restoredEdges.push(edge);
@@ -1041,6 +1056,7 @@ export function useCanvasGraph({
         target: e.target,
         isStacktrace: e.data?.isStacktrace,
         isAsyncEvent: e.data?.isAsyncEvent,
+        isCrossService: e.data?.isCrossService,
       })),
       collapsedNodeIds: [...collapsedNodeIds],
       notes: noteNodesRef.current.map((n) => ({

@@ -153,8 +153,9 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
 
   const handleCallClick = (call: OutgoingCallDto) => {
     const isAsyncEvent = call.resolutionKind === 'EVENT_LISTENER';
+    const isCrossService = call.resolutionKind === 'CROSS_SERVICE';
     if (
-      (call.resolutionKind === 'INTERFACE_MULTI_IMPL' || isAsyncEvent) &&
+      (call.resolutionKind === 'INTERFACE_MULTI_IMPL' || isAsyncEvent || isCrossService) &&
       call.resolvedTargets.length > 1
     ) {
       setActiveMultiCall((prev) => (prev?.callId === call.callId ? null : call));
@@ -165,7 +166,14 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
       return;
     }
     setActiveMultiCall(null);
-    onExpandTarget(method.id, call.relativeLine, target.methodId, call.callId, isAsyncEvent);
+    onExpandTarget(
+      method.id,
+      call.relativeLine,
+      target.methodId,
+      call.callId,
+      isAsyncEvent,
+      isCrossService,
+    );
   };
 
   const borderClass = traceInfo?.isOriginFrame

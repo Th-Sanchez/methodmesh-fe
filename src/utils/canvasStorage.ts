@@ -12,6 +12,7 @@ export interface PersistedEdge {
   target: string;
   isStacktrace?: boolean;
   isAsyncEvent?: boolean;
+  isCrossService?: boolean;
 }
 
 export interface PersistedNote {

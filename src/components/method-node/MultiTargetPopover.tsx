@@ -15,6 +15,7 @@ interface MultiTargetPopoverProps {
     targetMethodId: string,
     callId: string,
     isAsyncEvent?: boolean,
+    isCrossService?: boolean,
   ) => void;
   onExpandMultipleTargets: (
     sourceMethodId: string,
@@ -22,6 +23,7 @@ interface MultiTargetPopoverProps {
     targetMethodIds: string[],
     callId: string,
     isAsyncEvent?: boolean,
+    isCrossService?: boolean,
   ) => void;
 }
 
@@ -35,6 +37,7 @@ export function MultiTargetPopover({
   onExpandMultipleTargets,
 }: MultiTargetPopoverProps) {
   const isEvent = call.resolutionKind === 'EVENT_LISTENER';
+  const isCrossService = call.resolutionKind === 'CROSS_SERVICE';
 
   return (
     <div
@@ -43,7 +46,12 @@ export function MultiTargetPopover({
     >
       <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-1.5">
         <span className="text-[11px] font-medium text-[#8A8F98]">
-          {call.resolvedTargets.length} {isEvent ? 'Event Listeners' : 'Implementations'}
+          {call.resolvedTargets.length}{' '}
+          {isCrossService
+            ? 'Cross-Service Targets'
+            : isEvent
+              ? 'Event Listeners'
+              : 'Implementations'}
         </span>
         <button
           type="button"
@@ -62,7 +70,14 @@ export function MultiTargetPopover({
               key={target.methodId}
               type="button"
               onClick={() => {
-                onExpandTarget(methodId, call.relativeLine, target.methodId, call.callId, isEvent);
+                onExpandTarget(
+                  methodId,
+                  call.relativeLine,
+                  target.methodId,
+                  call.callId,
+                  isEvent,
+                  isCrossService,
+                );
                 onClose();
               }}
               className="w-full px-3 py-1.5 text-left hover:bg-white/[0.05] transition flex items-center justify-between gap-2 cursor-pointer"
@@ -96,6 +111,7 @@ export function MultiTargetPopover({
               call.resolvedTargets.map((t) => t.methodId),
               call.callId,
               isEvent,
+              isCrossService,
             );
             onClose();
           }}

@@ -146,11 +146,13 @@ export function App() {
         isReloading={workspace.isReloading}
         apiOnline={workspace.apiOnline}
         isLiveConnected={workspace.isLiveConnected}
+        isDemoActive={workspace.isDemoActive}
         hasCanvasNodes={canvas.decoratedNodes.length > 0 || canvas.noteNodes.length > 0}
         isSidebarOpen={isSidebarOpen}
         groupBy={canvas.groupBy}
         onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
-        onLoadProject={(path) => void workspace.handleLoadProject(path)}
+        onLoadProject={(path, additional) => void workspace.handleLoadProject(path, additional)}
+        onExitDemo={workspace.handleExitDemoMode}
         onReloadProject={() => void workspace.handleReloadProject()}
         onToggleIncludeTests={workspace.handleToggleIncludeTests}
         onOpenSearch={() => setIsSearchOpen(true)}
@@ -184,6 +186,7 @@ export function App() {
         activeSpotlightSummary={canvas.activeSpotlightSummary}
         activeTelemetrySummary={canvas.activeTelemetrySummary}
         onRetryConnect={() => void workspace.hydrateFromBackend()}
+        onEnterDemo={() => void workspace.handleEnterDemoMode()}
         onDismissError={() => setBannerError(null)}
         onDismissNotice={() => setBannerNotice(null)}
         onClearTraceHighlight={canvas.handleClearTraceHighlight}
@@ -244,6 +247,7 @@ export function App() {
               isLoadingProject={workspace.isLoadingProject}
               onProjectPathChange={workspace.setProjectPathInput}
               onLoadProject={(path) => void workspace.handleLoadProject(path)}
+              onEnterDemo={() => void workspace.handleEnterDemoMode()}
               onSelectMethod={(method) => void canvas.handleOpenRootMethod(method)}
               onOpenSearch={() => setIsSearchOpen(true)}
             />

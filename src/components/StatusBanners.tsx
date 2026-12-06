@@ -51,6 +51,7 @@ interface StatusBannersProps {
   activeSpotlightSummary: ActiveSpotlightSummary | null;
   activeTelemetrySummary: ActiveTelemetrySummary | null;
   onRetryConnect: () => void;
+  onEnterDemo: () => void;
   onDismissError: () => void;
   onDismissNotice: () => void;
   onClearTraceHighlight: () => void;
@@ -72,6 +73,7 @@ export function StatusBanners({
   activeSpotlightSummary,
   activeTelemetrySummary,
   onRetryConnect,
+  onEnterDemo,
   onDismissError,
   onDismissNotice,
   onClearTraceHighlight,
@@ -90,13 +92,22 @@ export function StatusBanners({
         </div>
         <div className="flex items-center gap-2 shrink-0">
           {!apiOnline && (
-            <button
-              type="button"
-              onClick={onRetryConnect}
-              className="rounded border border-white/[0.1] bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-[#F7F8F8] hover:bg-white/[0.1] cursor-pointer"
-            >
-              Tentar novamente
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={onEnterDemo}
+                className="rounded border border-[#2DD4BF]/40 bg-[#2DD4BF]/15 px-2 py-0.5 text-[11px] font-medium text-[#5EEAD4] hover:bg-[#2DD4BF]/25 cursor-pointer"
+              >
+                Abrir Demo (Zero-Install)
+              </button>
+              <button
+                type="button"
+                onClick={onRetryConnect}
+                className="rounded border border-white/[0.1] bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-[#F7F8F8] hover:bg-white/[0.1] cursor-pointer"
+              >
+                Tentar novamente
+              </button>
+            </>
           )}
           <button
             type="button"
