@@ -1,4 +1,4 @@
-import { AlertCircle, Bug, Crosshair, GitCompare, Radar, Waypoints, X } from 'lucide-react';
+import { Activity, AlertCircle, Bug, Crosshair, GitCompare, Radar, Waypoints, X } from 'lucide-react';
 
 export interface ActiveTraceSummary {
   exceptionHeader: string | null;
@@ -32,6 +32,14 @@ export interface ActiveSpotlightSummary {
   totalNodes: number;
 }
 
+export interface ActiveTelemetrySummary {
+  format: string;
+  totalDurationMs: number;
+  matchedSpans: number;
+  totalSpans: number;
+  bottleneckLabel: string | null;
+}
+
 interface StatusBannersProps {
   apiOnline: boolean;
   bannerError: string | null;
@@ -41,6 +49,7 @@ interface StatusBannersProps {
   activeDataFlowSummary: ActiveDataFlowSummary | null;
   activeImpactSummary: ActiveImpactSummary | null;
   activeSpotlightSummary: ActiveSpotlightSummary | null;
+  activeTelemetrySummary: ActiveTelemetrySummary | null;
   onRetryConnect: () => void;
   onDismissError: () => void;
   onDismissNotice: () => void;
@@ -49,6 +58,7 @@ interface StatusBannersProps {
   onClearDataFlow: () => void;
   onClearImpact: () => void;
   onClearSpotlight: () => void;
+  onClearTelemetry: () => void;
 }
 
 export function StatusBanners({
@@ -60,6 +70,7 @@ export function StatusBanners({
   activeDataFlowSummary,
   activeImpactSummary,
   activeSpotlightSummary,
+  activeTelemetrySummary,
   onRetryConnect,
   onDismissError,
   onDismissNotice,
@@ -68,6 +79,7 @@ export function StatusBanners({
   onClearDataFlow,
   onClearImpact,
   onClearSpotlight,
+  onClearTelemetry,
 }: StatusBannersProps) {
   if (bannerError) {
     return (
@@ -199,6 +211,37 @@ export function StatusBanners({
           className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
         >
           Fechar resumo
+        </button>
+      </div>
+    );
+  }
+
+  if (activeTelemetrySummary) {
+    const formattedTotal =
+      activeTelemetrySummary.totalDurationMs >= 1000
+        ? `${(activeTelemetrySummary.totalDurationMs / 1000).toFixed(2)}s`
+        : `${Math.round(activeTelemetrySummary.totalDurationMs)}ms`;
+    return (
+      <div className="shrink-0 border-b border-[#46A758]/30 bg-[#0F1712] px-4 py-1.5 text-[12px] text-[#E3E4E8] flex items-center justify-between gap-3 z-20">
+        <div className="flex items-center gap-2 min-w-0">
+          <Activity className="h-3.5 w-3.5 shrink-0 text-[#46A758]" />
+          <span className="font-mono text-[11.5px] text-[#7AD08A] shrink-0">
+            Telemetry ({activeTelemetrySummary.format}): {formattedTotal}
+          </span>
+          <span className="text-[#5C6066]">·</span>
+          <span className="font-mono text-[11px] text-[#8A8F98] truncate tabular-nums">
+            {activeTelemetrySummary.matchedSpans}/{activeTelemetrySummary.totalSpans} spans mapeados
+            {activeTelemetrySummary.bottleneckLabel
+              ? ` · Gargalo: ${activeTelemetrySummary.bottleneckLabel}`
+              : ''}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onClearTelemetry}
+          className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
+        >
+          Limpar telemetria
         </button>
       </div>
     );

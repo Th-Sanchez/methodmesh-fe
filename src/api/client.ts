@@ -17,6 +17,7 @@ import type {
   RepoFlowDetailDto,
   RepoFlowSummaryDto,
   StacktraceResolveResponse,
+  TelemetryTraceResponse,
   TypeDetailResponse,
 } from '../types/api';
 
@@ -243,4 +244,11 @@ export function analyzeMethodImpact(
 
 export function getProjectDiagnostics(): Promise<ProjectDiagnosticsResponse> {
   return requestJson<ProjectDiagnosticsResponse>('/api/project/diagnostics');
+}
+
+export function analyzeTelemetryTrace(rawJson: string): Promise<TelemetryTraceResponse> {
+  return requestJson<TelemetryTraceResponse>('/api/project/telemetry/trace', {
+    method: 'POST',
+    body: JSON.stringify({ rawJson }),
+  });
 }

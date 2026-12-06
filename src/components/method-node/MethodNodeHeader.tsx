@@ -15,7 +15,12 @@ import {
   Waypoints,
   X,
 } from 'lucide-react';
-import type { NodeDataFlowInfo, NodeDiffInfo, NodeTraceInfo } from '../../canvas/types';
+import type {
+  NodeDataFlowInfo,
+  NodeDiffInfo,
+  NodeTelemetryInfo,
+  NodeTraceInfo,
+} from '../../canvas/types';
 import type { MethodDetailResponse } from '../../types/api';
 import type { IdePreference } from '../../utils/ideLinks';
 import { getEffectBadgeClasses, getTypeRoleMeta, shortenPackage } from '../../utils/typeBadges';
@@ -105,6 +110,7 @@ interface MethodNodeHeaderProps {
   traceInfo: NodeTraceInfo | null;
   diffInfo: NodeDiffInfo | null;
   dataFlowInfo: NodeDataFlowInfo | null;
+  telemetryInfo: NodeTelemetryInfo | null;
   callersOpen: boolean;
   expandMenuOpen: boolean;
   dataFlowOpen: boolean;
@@ -158,6 +164,7 @@ export function MethodNodeHeader({
   traceInfo,
   diffInfo,
   dataFlowInfo,
+  telemetryInfo,
   callersOpen,
   expandMenuOpen,
   dataFlowOpen,
@@ -211,6 +218,33 @@ export function MethodNodeHeader({
   const ideLabel = idePreference === 'vscode' ? 'VS Code' : 'IntelliJ IDEA';
   const targetIdeLine = traceInfo?.fileLine ?? method.startLine;
 
+  const formatDurationMs = (ms: number): string => {
+    if (ms >= 1000) {
+      return `${(ms / 1000).toFixed(2)}s`;
+    }
+    if (ms >= 10) {
+      return `${Math.round(ms)}ms`;
+    }
+    return `${ms.toFixed(1)}ms`;
+  };
+
+  const telemetryTone = telemetryInfo
+    ? telemetryInfo.isBottleneck || telemetryInfo.hasError || telemetryInfo.sharePercent >= 45
+      ? {
+          pill: 'border-[#E5484D]/45 bg-[#E5484D]/15 text-[#F2B8B5]',
+          bar: '#E5484D',
+        }
+      : telemetryInfo.sharePercent >= 15
+        ? {
+            pill: 'border-[#E5A93B]/45 bg-[#E5A93B]/15 text-[#EBC275]',
+            bar: '#E5A93B',
+          }
+        : {
+            pill: 'border-[#46A758]/40 bg-[#46A758]/15 text-[#7AD08A]',
+            bar: '#46A758',
+          }
+    : null;
+
   return (
     <div
       className={`relative bg-[#141519] px-3.5 py-2.5 flex items-start justify-between gap-4 ${
@@ -262,6 +296,17 @@ export function MethodNodeHeader({
               {diffInfo.changeKind === 'ADDED'
                 ? `ADDED +${diffInfo.addedLineCount}`
                 : `MOD +${diffInfo.addedLineCount} -${diffInfo.deletedLineCount}`}
+            </span>
+          )}
+          {telemetryInfo && telemetryTone && (
+            <span
+              title={`Total: ${formatDurationMs(telemetryInfo.totalDurationMs)} · Self: ${formatDurationMs(telemetryInfo.selfDurationMs)} · ${telemetryInfo.spanCount} span(s) · ${Math.round(telemetryInfo.sharePercent)}% do trace${telemetryInfo.isBottleneck ? ' · GARGALO' : ''}${telemetryInfo.hasError ? ' · ERRO' : ''}`}
+              className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-medium tabular-nums ${telemetryTone.pill}`}
+            >
+              {formatDurationMs(telemetryInfo.totalDurationMs)} ·{' '}
+              {Math.round(telemetryInfo.sharePercent)}%
+              {telemetryInfo.isBottleneck ? ' · HOT' : ''}
+              {telemetryInfo.hasError ? ' · ERR' : ''}
             </span>
           )}
         </div>
@@ -716,6 +761,19 @@ export function MethodNodeHeader({
             }`}
           />
         ))}
+
+      {/* Subtle proportional latency heat bar */}
+      {telemetryInfo && telemetryTone && (
+        <div className="pointer-events-none absolute bottom-0 left-0 right-0 h-[2px] bg-white/[0.04] overflow-hidden rounded-b">
+          <div
+            className="h-full transition-[width]"
+            style={{
+              width: `${Math.min(100, Math.max(4, telemetryInfo.sharePercent))}%`,
+              backgroundColor: telemetryTone.bar,
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

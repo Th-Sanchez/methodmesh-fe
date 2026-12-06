@@ -29,6 +29,7 @@ import type {
   MethodFlowNode,
   NodeDataFlowInfo,
   NodeDiffInfo,
+  NodeTelemetryInfo,
   NodeTraceInfo,
   NoteFlowNode,
 } from '../canvas/types';
@@ -37,6 +38,7 @@ import type {
   ActiveDiffSummary,
   ActiveImpactSummary,
   ActiveSpotlightSummary,
+  ActiveTelemetrySummary,
   ActiveTraceSummary,
 } from '../components/StatusBanners';
 import type {
@@ -45,6 +47,7 @@ import type {
   MethodPathsResponse,
   MethodSummaryDto,
   StacktraceResolveResponse,
+  TelemetryTraceResponse,
 } from '../types/api';
 import type { CanvasSnapshot, GroupByMode, NoteTone, PersistedNote } from '../utils/canvasStorage';
 import type { IdePreference } from '../utils/ideLinks';
@@ -102,6 +105,11 @@ export function useCanvasGraph({
   const [activeDataFlowSummary, setActiveDataFlowSummary] = useState<ActiveDataFlowSummary | null>(null);
   const [activeImpactSummary, setActiveImpactSummary] = useState<ActiveImpactSummary | null>(null);
   const [spotlightNodeId, setSpotlightNodeId] = useState<string | null>(null);
+  const [telemetryInfoByNodeId, setTelemetryInfoByNodeId] = useState<
+    Record<string, NodeTelemetryInfo>
+  >({});
+  const [activeTelemetrySummary, setActiveTelemetrySummary] =
+    useState<ActiveTelemetrySummary | null>(null);
 
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -338,6 +346,14 @@ export function useCanvasGraph({
         delete next[methodId];
         return next;
       });
+      setTelemetryInfoByNodeId((prev) => {
+        if (!(methodId in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[methodId];
+        return next;
+      });
       setSpotlightNodeId((cur) => (cur === methodId ? null : cur));
     },
     [pushHistory],
@@ -428,6 +444,7 @@ export function useCanvasGraph({
         traceInfo: null,
         diffInfo: null,
         dataFlowInfo: null,
+        telemetryInfo: null,
         extraSourceHandleLines: [],
         onExpandTarget: (src, line, tgt, cid, isAsyncEvent) =>
           expandTargetRef.current(src, line, tgt, cid, isAsyncEvent),
@@ -1145,6 +1162,92 @@ export function useCanvasGraph({
     setActiveDiffSummary(null);
   }, []);
 
+  const handleApplyTelemetry = useCallback(
+    (
+      result: TelemetryTraceResponse,
+      mode: 'graph-replace' | 'graph-merge' | 'overlay-only',
+    ) => {
+      onError(null);
+      onNotice(null);
+
+      const nextTelemetryMap: Record<string, NodeTelemetryInfo> = {};
+      for (const item of result.methods) {
+        nextTelemetryMap[item.methodId] = {
+          totalDurationMs: item.totalDurationMs,
+          selfDurationMs: item.selfDurationMs,
+          spanCount: item.spanCount,
+          sharePercent: item.sharePercent,
+          isBottleneck: item.isBottleneck,
+          hasError: item.hasError,
+        };
+      }
+      setTelemetryInfoByNodeId(nextTelemetryMap);
+
+      const bottleneckEntry = result.bottleneckMethodId
+        ? result.methods.find((m) => m.methodId === result.bottleneckMethodId)
+        : undefined;
+      const bottleneckLabel = bottleneckEntry
+        ? `${bottleneckEntry.method.className}#${bottleneckEntry.method.methodName} (${Math.round(bottleneckEntry.selfDurationMs)}ms self)`
+        : null;
+
+      setActiveTelemetrySummary({
+        format: result.format,
+        totalDurationMs: result.totalTraceDurationMs,
+        matchedSpans: result.matchedSpans,
+        totalSpans: result.totalSpans,
+        bottleneckLabel,
+      });
+
+      if (mode === 'overlay-only') {
+        if (result.bottleneckMethodId) {
+          pulseNodeHighlight(result.bottleneckMethodId);
+        }
+        return;
+      }
+
+      const replaceCanvas = mode === 'graph-replace';
+      const baseNodes = replaceCanvas ? [] : [...nodesRef.current];
+      const baseEdges = replaceCanvas ? [] : [...edgesRef.current];
+
+      for (const item of result.methods) {
+        if (!baseNodes.some((n) => n.id === item.method.id)) {
+          baseNodes.push(createFlowNode(item.method, computeRootNodePosition(baseNodes)));
+        }
+      }
+
+      for (const dto of result.edges) {
+        const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId, {
+          isAsyncEvent: Boolean(dto.isAsyncEvent),
+        });
+        if (!baseEdges.some((e) => e.id === edge.id)) {
+          baseEdges.push(edge);
+        }
+      }
+
+      const laidOut = autoLayoutGraph(baseNodes, baseEdges);
+      pushHistory();
+      setNodes(laidOut);
+      setEdges(baseEdges);
+      if (replaceCanvas) {
+        setNoteNodes([]);
+        setCollapsedNodeIds(new Set());
+        onActiveFlowCleared();
+        setTraceInfoByNodeId({});
+        setActiveTraceSummary(null);
+      }
+      setFitViewNonce((n) => n + 1);
+      if (result.bottleneckMethodId) {
+        pulseNodeHighlight(result.bottleneckMethodId);
+      }
+    },
+    [createFlowNode, onActiveFlowCleared, onError, onNotice, pulseNodeHighlight, pushHistory],
+  );
+
+  const handleClearTelemetry = useCallback(() => {
+    setTelemetryInfoByNodeId({});
+    setActiveTelemetrySummary(null);
+  }, []);
+
   const handleApplyStacktrace = useCallback(
     (result: StacktraceResolveResponse, replaceCanvas: boolean) => {
       onError(null);
@@ -1255,6 +1358,8 @@ export function useCanvasGraph({
     setActiveDataFlowSummary(null);
     setActiveImpactSummary(null);
     setSpotlightNodeId(null);
+    setTelemetryInfoByNodeId({});
+    setActiveTelemetrySummary(null);
   }, []);
 
   const handleClearCanvas = useCallback(() => {
@@ -1416,6 +1521,7 @@ export function useCanvasGraph({
           traceInfo: traceInfoByNodeId[node.id] ?? null,
           diffInfo: diffInfoByNodeId[node.id] ?? null,
           dataFlowInfo: dataFlowByNodeId[node.id] ?? null,
+          telemetryInfo: telemetryInfoByNodeId[node.id] ?? null,
           extraSourceHandleLines: extraHandleLinesByNode.get(node.id) ?? [],
         },
       })),
@@ -1435,6 +1541,7 @@ export function useCanvasGraph({
       traceInfoByNodeId,
       diffInfoByNodeId,
       dataFlowByNodeId,
+      telemetryInfoByNodeId,
       extraHandleLinesByNode,
     ],
   );
@@ -1471,6 +1578,7 @@ export function useCanvasGraph({
     activeDataFlowSummary,
     activeImpactSummary,
     activeSpotlightSummary,
+    activeTelemetrySummary,
     decoratedNodes,
     allCanvasNodes,
     decoratedEdges,
@@ -1490,6 +1598,8 @@ export function useCanvasGraph({
     handleApplyPaths,
     handleApplyGitDiff,
     handleClearGitDiff,
+    handleApplyTelemetry,
+    handleClearTelemetry,
     handleApplyStacktrace,
     handleClearTraceHighlight,
     handleTraceDataFlow,

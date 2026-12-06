@@ -23,6 +23,15 @@ export interface NodeDataFlowInfo {
   lines: DataFlowLineDto[];
 }
 
+export interface NodeTelemetryInfo {
+  totalDurationMs: number;
+  selfDurationMs: number;
+  spanCount: number;
+  sharePercent: number;
+  isBottleneck: boolean;
+  hasError: boolean;
+}
+
 export interface MethodNodeData extends Record<string, unknown> {
   method: MethodDetailResponse;
   isHighlighted: boolean;
@@ -39,6 +48,7 @@ export interface MethodNodeData extends Record<string, unknown> {
   traceInfo: NodeTraceInfo | null;
   diffInfo: NodeDiffInfo | null;
   dataFlowInfo: NodeDataFlowInfo | null;
+  telemetryInfo: NodeTelemetryInfo | null;
   extraSourceHandleLines: number[];
   onExpandTarget: (
     sourceMethodId: string,

@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   Boxes,
   Bug,
   ChevronDown,
@@ -44,9 +45,11 @@ interface TopBarProps {
   onOpenStacktrace: () => void;
   onOpenPathFinder: () => void;
   onOpenGitDiff: () => void;
+  onOpenTelemetry: () => void;
   onOpenExport: () => void;
   onOpenAi: () => void;
   hasActiveGitDiff: boolean;
+  hasActiveTelemetry: boolean;
   onAddNote: () => void;
   onCycleGroupBy: () => void;
   onAutoLayout: () => void;
@@ -78,9 +81,11 @@ export function TopBar({
   onOpenStacktrace,
   onOpenPathFinder,
   onOpenGitDiff,
+  onOpenTelemetry,
   onOpenExport,
   onOpenAi,
   hasActiveGitDiff,
+  hasActiveTelemetry,
   onAddNote,
   onCycleGroupBy,
   onAutoLayout,
@@ -457,6 +462,20 @@ export function TopBar({
             >
               <Bug className="h-3.5 w-3.5" />
               <span className="hidden lg:inline">Trace</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenTelemetry}
+              title="Overlay de Performance: importar trace OpenTelemetry / Jaeger / Zipkin"
+              className={`h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] transition cursor-pointer ${
+                hasActiveTelemetry
+                  ? 'bg-[#46A758]/15 text-[#7AD08A] border border-[#46A758]/35'
+                  : 'text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05]'
+              }`}
+            >
+              <Activity className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Perf</span>
             </button>
 
             <button

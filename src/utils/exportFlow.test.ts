@@ -63,6 +63,7 @@ function makeNode(
       traceInfo: null,
       diffInfo: null,
       dataFlowInfo: null,
+      telemetryInfo: null,
       extraSourceHandleLines: [],
       onExpandTarget: () => {},
       onExpandMultipleTargets: () => {},

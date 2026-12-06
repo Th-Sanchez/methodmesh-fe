@@ -36,6 +36,9 @@ const AiAssistantModal = lazy(() =>
 const TypeInspectorModal = lazy(() =>
   import('./components/TypeInspectorModal').then((m) => ({ default: m.TypeInspectorModal })),
 );
+const TelemetryModal = lazy(() =>
+  import('./components/TelemetryModal').then((m) => ({ default: m.TelemetryModal })),
+);
 
 export function App() {
   const [idePreference, setIdePreference] = useState<IdePreference>(() => getIdePreference());
@@ -43,6 +46,7 @@ export function App() {
   const [isStacktraceOpen, setIsStacktraceOpen] = useState(false);
   const [isPathFinderOpen, setIsPathFinderOpen] = useState(false);
   const [isGitDiffOpen, setIsGitDiffOpen] = useState(false);
+  const [isTelemetryOpen, setIsTelemetryOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [inspectedTypeFqn, setInspectedTypeFqn] = useState<string | null>(null);
@@ -153,9 +157,11 @@ export function App() {
         onOpenStacktrace={() => setIsStacktraceOpen(true)}
         onOpenPathFinder={() => setIsPathFinderOpen(true)}
         onOpenGitDiff={() => setIsGitDiffOpen(true)}
+        onOpenTelemetry={() => setIsTelemetryOpen(true)}
         onOpenExport={() => setIsExportOpen(true)}
         onOpenAi={() => setIsAiOpen(true)}
         hasActiveGitDiff={canvas.activeDiffSummary !== null}
+        hasActiveTelemetry={canvas.activeTelemetrySummary !== null}
         onAddNote={canvas.handleAddNote}
         onCycleGroupBy={canvas.handleCycleGroupBy}
         onAutoLayout={canvas.handleAutoLayout}
@@ -176,6 +182,7 @@ export function App() {
         activeDataFlowSummary={canvas.activeDataFlowSummary}
         activeImpactSummary={canvas.activeImpactSummary}
         activeSpotlightSummary={canvas.activeSpotlightSummary}
+        activeTelemetrySummary={canvas.activeTelemetrySummary}
         onRetryConnect={() => void workspace.hydrateFromBackend()}
         onDismissError={() => setBannerError(null)}
         onDismissNotice={() => setBannerNotice(null)}
@@ -184,6 +191,7 @@ export function App() {
         onClearDataFlow={canvas.handleClearDataFlow}
         onClearImpact={canvas.handleClearImpact}
         onClearSpotlight={canvas.handleClearSpotlight}
+        onClearTelemetry={canvas.handleClearTelemetry}
       />
 
       <div className="flex-1 flex min-h-0 relative">
@@ -279,6 +287,15 @@ export function App() {
             hasExistingNodes={canvas.decoratedNodes.length > 0}
             onClose={() => setIsGitDiffOpen(false)}
             onApplyDiff={canvas.handleApplyGitDiff}
+          />
+        )}
+
+        {isTelemetryOpen && (
+          <TelemetryModal
+            isOpen={isTelemetryOpen}
+            hasExistingNodes={canvas.decoratedNodes.length > 0}
+            onClose={() => setIsTelemetryOpen(false)}
+            onApplyTelemetry={canvas.handleApplyTelemetry}
           />
         )}
 

@@ -25,6 +25,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
     traceInfo,
     diffInfo,
     dataFlowInfo,
+    telemetryInfo,
     extraSourceHandleLines,
     onExpandTarget,
     onExpandMultipleTargets,
@@ -169,17 +170,21 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
 
   const borderClass = traceInfo?.isOriginFrame
     ? 'border-[#E5484D]/75 shadow-[0_0_0_1px_rgba(229,72,77,0.35),0_16px_44px_rgba(0,0,0,0.72)]'
-    : isHighlighted
-      ? 'border-[#5E6AD2]/85 shadow-[0_0_0_1px_rgba(94,106,210,0.45),0_16px_44px_rgba(0,0,0,0.72)]'
-      : traceInfo
-        ? 'border-[#E5484D]/35 shadow-[0_14px_36px_rgba(0,0,0,0.62)]'
-        : diffInfo
-          ? diffInfo.changeKind === 'ADDED'
-            ? 'border-[#46A758]/55 shadow-[0_14px_36px_rgba(0,0,0,0.62)]'
-            : 'border-[#E5A93B]/55 shadow-[0_14px_36px_rgba(0,0,0,0.62)]'
-          : selected
-            ? 'border-white/[0.18] shadow-[0_16px_44px_rgba(0,0,0,0.7)]'
-            : 'border-white/[0.08] hover:border-white/[0.14] shadow-[0_14px_36px_rgba(0,0,0,0.58)]';
+    : telemetryInfo?.isBottleneck || telemetryInfo?.hasError
+      ? 'border-[#E5484D]/70 shadow-[0_0_0_1px_rgba(229,72,77,0.3),0_16px_44px_rgba(0,0,0,0.72)]'
+      : isHighlighted
+        ? 'border-[#5E6AD2]/85 shadow-[0_0_0_1px_rgba(94,106,210,0.45),0_16px_44px_rgba(0,0,0,0.72)]'
+        : traceInfo
+          ? 'border-[#E5484D]/35 shadow-[0_14px_36px_rgba(0,0,0,0.62)]'
+          : telemetryInfo && telemetryInfo.sharePercent >= 25
+            ? 'border-[#E5A93B]/55 shadow-[0_14px_36px_rgba(0,0,0,0.62)]'
+            : diffInfo
+              ? diffInfo.changeKind === 'ADDED'
+                ? 'border-[#46A758]/55 shadow-[0_14px_36px_rgba(0,0,0,0.62)]'
+                : 'border-[#E5A93B]/55 shadow-[0_14px_36px_rgba(0,0,0,0.62)]'
+              : selected
+                ? 'border-white/[0.18] shadow-[0_16px_44px_rgba(0,0,0,0.7)]'
+                : 'border-white/[0.08] hover:border-white/[0.14] shadow-[0_14px_36px_rgba(0,0,0,0.58)]';
 
   return (
     <div
@@ -208,6 +213,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
         traceInfo={traceInfo}
         diffInfo={diffInfo}
         dataFlowInfo={dataFlowInfo}
+        telemetryInfo={telemetryInfo}
         callersOpen={callersOpen}
         expandMenuOpen={expandMenuOpen}
         dataFlowOpen={dataFlowOpen}

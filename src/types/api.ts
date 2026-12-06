@@ -345,3 +345,24 @@ export interface GitDiffResponse {
   changedMethods: MethodDiffDto[];
   edges: ExpandedEdgeDto[];
 }
+
+export interface MethodTelemetryDto {
+  methodId: string;
+  totalDurationMs: number;
+  selfDurationMs: number;
+  spanCount: number;
+  sharePercent: number;
+  isBottleneck: boolean;
+  hasError: boolean;
+  method: MethodDetailResponse;
+}
+
+export interface TelemetryTraceResponse {
+  format: string;
+  totalTraceDurationMs: number;
+  totalSpans: number;
+  matchedSpans: number;
+  bottleneckMethodId: string | null;
+  methods: MethodTelemetryDto[];
+  edges: ExpandedEdgeDto[];
+}
