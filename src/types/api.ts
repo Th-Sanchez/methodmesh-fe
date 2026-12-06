@@ -7,6 +7,7 @@ export type EntryPointKind =
   | 'SCHEDULED'
   | 'KAFKA'
   | 'RABBIT'
+  | 'TEST'
   | 'NONE';
 
 export type ResolutionKind =
@@ -59,6 +60,7 @@ export interface ProjectLoadResponse {
   stats: ProjectStatsDto;
   entryPoints: MethodSummaryDto[];
   warnings: string[];
+  includeTests?: boolean;
 }
 
 export interface ProjectStatusResponse {
@@ -68,6 +70,7 @@ export interface ProjectStatusResponse {
   sourceRoots: string[];
   indexedAt: string | null;
   stats: ProjectStatsDto | null;
+  includeTests?: boolean;
 }
 
 export interface MethodSearchResponse {
@@ -137,6 +140,22 @@ export interface ProjectReloadEventDto {
   indexedAt: string;
   stats: ProjectStatsDto;
   changedFiles: string[];
+  incremental?: boolean;
+  reindexedFileCount?: number;
+}
+
+export interface RepoFlowSummaryDto {
+  id: string;
+  name: string;
+  fileName: string;
+  relativePath: string;
+  nodeCount: number;
+  edgeCount: number;
+  updatedAt: string | null;
+}
+
+export interface RepoFlowDetailDto extends RepoFlowSummaryDto {
+  content: string;
 }
 
 export interface MethodDetailResponse {

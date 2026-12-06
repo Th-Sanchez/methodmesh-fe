@@ -9,6 +9,8 @@ import type {
   MethodSearchResponse,
   ProjectLoadResponse,
   ProjectStatusResponse,
+  RepoFlowDetailDto,
+  RepoFlowSummaryDto,
   StacktraceResolveResponse,
   TypeDetailResponse,
 } from '../types/api';
@@ -56,6 +58,10 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     );
   }
 
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
   return response.json() as Promise<T>;
 }
 
@@ -67,15 +73,22 @@ export function getProjectStatus(): Promise<ProjectStatusResponse> {
   return requestJson<ProjectStatusResponse>('/api/project/status');
 }
 
-export function loadProject(projectPath: string): Promise<ProjectLoadResponse> {
+export function loadProject(
+  projectPath: string,
+  includeTests?: boolean,
+): Promise<ProjectLoadResponse> {
   return requestJson<ProjectLoadResponse>('/api/project/load', {
     method: 'POST',
-    body: JSON.stringify({ projectPath }),
+    body: JSON.stringify(
+      includeTests === undefined ? { projectPath } : { projectPath, includeTests },
+    ),
   });
 }
 
-export function reloadProject(): Promise<ProjectLoadResponse> {
-  return requestJson<ProjectLoadResponse>('/api/project/reload', {
+export function reloadProject(includeTests?: boolean): Promise<ProjectLoadResponse> {
+  const qs =
+    includeTests === undefined ? '' : `?includeTests=${includeTests ? 'true' : 'false'}`;
+  return requestJson<ProjectLoadResponse>(`/api/project/reload${qs}`, {
     method: 'POST',
   });
 }
@@ -169,4 +182,25 @@ export function getGitDiff(baseRef?: string): Promise<GitDiffResponse> {
   }
   const qs = searchParams.toString();
   return requestJson<GitDiffResponse>(`/api/project/git/diff${qs ? `?${qs}` : ''}`);
+}
+
+export function listRepoFlows(): Promise<RepoFlowSummaryDto[]> {
+  return requestJson<RepoFlowSummaryDto[]>('/api/project/flows');
+}
+
+export function getRepoFlow(flowId: string): Promise<RepoFlowDetailDto> {
+  return requestJson<RepoFlowDetailDto>(`/api/project/flows/${encodeURIComponent(flowId)}`);
+}
+
+export function saveRepoFlow(name: string, content: string): Promise<RepoFlowDetailDto> {
+  return requestJson<RepoFlowDetailDto>('/api/project/flows', {
+    method: 'POST',
+    body: JSON.stringify({ name, content }),
+  });
+}
+
+export function deleteRepoFlow(flowId: string): Promise<void> {
+  return requestJson<void>(`/api/project/flows/${encodeURIComponent(flowId)}`, {
+    method: 'DELETE',
+  });
 }

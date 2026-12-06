@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  deleteRepoFlow,
   fetchHealth,
   getProjectEventsUrl,
   getProjectStatus,
+  getRepoFlow,
+  listRepoFlows,
   loadProject,
   reloadProject,
+  saveRepoFlow,
   searchMethods,
 } from '../api/client';
 import type { MethodFlowEdge, MethodFlowNode, NoteFlowNode } from '../canvas/types';
@@ -12,6 +16,7 @@ import type {
   MethodSummaryDto,
   ProjectReloadEventDto,
   ProjectStatusResponse,
+  RepoFlowSummaryDto,
 } from '../types/api';
 import {
   type CanvasSnapshot,
@@ -23,6 +28,7 @@ import {
   saveAutoSavedCanvas,
   upsertSavedFlow,
 } from '../utils/canvasStorage';
+import { buildShareableFlowJson, parseShareableFlowJson } from '../utils/exportFlow';
 import { getRecentProjects, saveRecentProject } from '../utils/recentProjects';
 
 declare global {
@@ -77,6 +83,7 @@ export function useProjectWorkspace({
   const [projectPathInput, setProjectPathInput] = useState('');
   const [recentProjects, setRecentProjects] = useState<string[]>(() => getRecentProjects());
   const [savedFlows, setSavedFlows] = useState<SavedFlow[]>([]);
+  const [repoFlows, setRepoFlows] = useState<RepoFlowSummaryDto[]>([]);
 
   const [isInitializing, setIsInitializing] = useState(true);
   const [isLoadingProject, setIsLoadingProject] = useState(false);
@@ -98,8 +105,12 @@ export function useProjectWorkspace({
       if (status.loaded && status.projectPath) {
         setProjectPathInput(status.projectPath);
         setSavedFlows(loadSavedFlows(status.projectPath));
-        const epResponse = await searchMethods({ onlyEntryPoints: true, limit: 150 });
+        const [epResponse, loadedRepoFlows] = await Promise.all([
+          searchMethods({ onlyEntryPoints: true, limit: 150 }),
+          listRepoFlows().catch(() => [] as RepoFlowSummaryDto[]),
+        ]);
         setEntryPoints(epResponse.methods);
+        setRepoFlows(loadedRepoFlows);
 
         const autoSaved = loadAutoSavedCanvas(status.projectPath);
         if (autoSaved && autoSaved.nodes.length > 0) {
@@ -118,6 +129,7 @@ export function useProjectWorkspace({
       } else {
         setEntryPoints([]);
         setSavedFlows([]);
+        setRepoFlows([]);
       }
     } catch (err) {
       setApiOnline(false);
@@ -186,7 +198,8 @@ export function useProjectWorkspace({
               changedCount === 1
                 ? payload.changedFiles[0].split('/').pop()
                 : `${changedCount} arquivos`;
-            setBannerNotice(`Live reload: ${fileLabel} atualizado no índice.`);
+            const modeTag = payload.incremental ? ' (incremental)' : '';
+            setBannerNotice(`Live reload${modeTag}: ${fileLabel} atualizado no índice.`);
           }
         } catch {
           // Ignore malformed SSE payloads
@@ -275,11 +288,13 @@ export function useProjectWorkspace({
           sourceRoots: result.sourceRoots,
           indexedAt: result.indexedAt,
           stats: result.stats,
+          includeTests: Boolean(result.includeTests),
         });
         setEntryPoints(result.entryPoints);
         setProjectPathInput(result.projectPath);
         setRecentProjects(saveRecentProject(result.projectPath));
         setSavedFlows(loadSavedFlows(result.projectPath));
+        setRepoFlows(await listRepoFlows().catch(() => [] as RepoFlowSummaryDto[]));
         setActiveFlowId(null);
         resetOverlays();
 
@@ -298,28 +313,97 @@ export function useProjectWorkspace({
     [resetOverlays, restoreCanvasSnapshot, setActiveFlowId, setBannerError, setBannerNotice],
   );
 
-  const handleReloadProject = useCallback(async () => {
-    setIsReloading(true);
-    setBannerError(null);
-    setBannerNotice(null);
-    try {
-      const result = await reloadProject();
-      setProjectStatus({
-        loaded: true,
-        projectName: result.projectName,
-        projectPath: result.projectPath,
-        sourceRoots: result.sourceRoots,
-        indexedAt: result.indexedAt,
-        stats: result.stats,
-      });
-      setEntryPoints(result.entryPoints);
-      await refreshOpenNodes();
-    } catch (err) {
-      setBannerError(err instanceof Error ? err.message : 'Erro ao recarregar índice');
-    } finally {
-      setIsReloading(false);
-    }
-  }, [refreshOpenNodes, setBannerError, setBannerNotice]);
+  const handleReloadProject = useCallback(
+    async (includeTestsOverride?: boolean) => {
+      setIsReloading(true);
+      setBannerError(null);
+      setBannerNotice(null);
+      try {
+        const result = await reloadProject(includeTestsOverride);
+        setProjectStatus({
+          loaded: true,
+          projectName: result.projectName,
+          projectPath: result.projectPath,
+          sourceRoots: result.sourceRoots,
+          indexedAt: result.indexedAt,
+          stats: result.stats,
+          includeTests: Boolean(result.includeTests),
+        });
+        setEntryPoints(result.entryPoints);
+        setRepoFlows(await listRepoFlows().catch(() => [] as RepoFlowSummaryDto[]));
+        await refreshOpenNodes();
+        if (includeTestsOverride !== undefined) {
+          setBannerNotice(
+            includeTestsOverride
+              ? `Fontes de teste (src/test/java) incluídos no índice (${result.stats.methodCount} métodos).`
+              : `Fontes de teste removidos do índice (${result.stats.methodCount} métodos).`,
+          );
+        }
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : 'Erro ao recarregar índice');
+      } finally {
+        setIsReloading(false);
+      }
+    },
+    [refreshOpenNodes, setBannerError, setBannerNotice],
+  );
+
+  const handleToggleIncludeTests = useCallback(() => {
+    const nextIncludeTests = !Boolean(projectStatusRef.current?.includeTests);
+    void handleReloadProject(nextIncludeTests);
+  }, [handleReloadProject]);
+
+  const handleSaveRepoFlow = useCallback(
+    async (name: string) => {
+      const projectName = projectStatusRef.current?.projectName ?? 'methodmesh';
+      if (nodesRef.current.length === 0) {
+        return;
+      }
+      setBannerError(null);
+      try {
+        const snapshot = buildCurrentSnapshot();
+        const json = buildShareableFlowJson(projectName, snapshot);
+        const saved = await saveRepoFlow(name, json);
+        const updatedList = await listRepoFlows();
+        setRepoFlows(updatedList);
+        setActiveFlowId(`repo:${saved.id}`);
+        setBannerNotice(`Fluxo versionado salvo em ${saved.relativePath}.`);
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : 'Erro ao salvar fluxo no repositório');
+      }
+    },
+    [buildCurrentSnapshot, nodesRef, setActiveFlowId, setBannerError, setBannerNotice],
+  );
+
+  const handleLoadRepoFlow = useCallback(
+    async (flow: RepoFlowSummaryDto) => {
+      setBannerError(null);
+      setBannerNotice(null);
+      try {
+        const detail = await getRepoFlow(flow.id);
+        const { snapshot } = parseShareableFlowJson(detail.content);
+        setActiveFlowId(`repo:${flow.id}`);
+        await restoreCanvasSnapshot(snapshot);
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : 'Erro ao abrir fluxo do repositório');
+      }
+    },
+    [restoreCanvasSnapshot, setActiveFlowId, setBannerError, setBannerNotice],
+  );
+
+  const handleDeleteRepoFlow = useCallback(
+    async (flowId: string) => {
+      setBannerError(null);
+      try {
+        await deleteRepoFlow(flowId);
+        setRepoFlows((prev) => prev.filter((f) => f.id !== flowId));
+        setActiveFlowId((current) => (current === `repo:${flowId}` ? null : current));
+      } catch (err) {
+        setBannerError(err instanceof Error ? err.message : 'Erro ao remover fluxo do repositório');
+      }
+    },
+    [setActiveFlowId, setBannerError],
+  );
 
   const handleSaveFlow = useCallback(
     (name: string) => {
@@ -380,6 +464,7 @@ export function useProjectWorkspace({
     setProjectPathInput,
     recentProjects,
     savedFlows,
+    repoFlows,
     isInitializing,
     isLoadingProject,
     isReloading,
@@ -387,9 +472,13 @@ export function useProjectWorkspace({
     hydrateFromBackend,
     handleLoadProject,
     handleReloadProject,
+    handleToggleIncludeTests,
     handleSaveFlow,
     handleLoadFlow,
     handleDeleteFlow,
+    handleSaveRepoFlow,
+    handleLoadRepoFlow,
+    handleDeleteRepoFlow,
     handleImportSnapshot,
   };
 }

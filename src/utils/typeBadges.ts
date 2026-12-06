@@ -21,6 +21,13 @@ export function getTypeRoleMeta(typeKind: TypeKind, typeAnnotations: string[]): 
       minimapColor: '#5E6AD2',
     };
   }
+  if (typeAnnotations.includes('FeignClient')) {
+    return {
+      label: 'Feign Client',
+      dotColor: '#D08770',
+      minimapColor: '#D08770',
+    };
+  }
   if (typeAnnotations.includes('Repository') || typeKind === 'INTERFACE') {
     return {
       label: typeAnnotations.includes('Repository') ? 'Repository' : 'Interface',
@@ -99,6 +106,8 @@ export function getEntryPointTag(
       return { label: 'AMQP', color: '#D08770' };
     case 'MAIN':
       return { label: 'MAIN', color: '#5E6AD2' };
+    case 'TEST':
+      return { label: 'TEST', color: '#38BDF8' };
     default:
       return null;
   }
@@ -111,10 +120,16 @@ export function getEffectBadgeClasses(badge: string): string {
   if (badge === '@Async' || badge.includes('EventListener') || badge === '@ModuleListener') {
     return 'border-[#9D7CD8]/35 bg-[#9D7CD8]/10 text-[#C4AEF2]';
   }
+  if (badge.startsWith('@Query') || badge === '@Modifying') {
+    return 'border-[#38BDF8]/35 bg-[#38BDF8]/10 text-[#7DD3FC]';
+  }
+  if (badge.startsWith('@FeignClient') || badge === '@HttpExchange' || badge.startsWith('HTTP:')) {
+    return 'border-[#D08770]/40 bg-[#D08770]/12 text-[#F0B49E]';
+  }
   if (badge.startsWith('@PreAuthorize') || badge === '@Secured' || badge === '@RolesAllowed') {
     return 'border-[#E5A93B]/35 bg-[#E5A93B]/10 text-[#EBC275]';
   }
-  if (badge.startsWith('@Cache') || badge === '@Retryable') {
+  if (badge.startsWith('@Cache') || badge === '@Retryable' || badge === '@Test') {
     return 'border-[#46A758]/35 bg-[#46A758]/10 text-[#7AD08A]';
   }
   return 'border-white/[0.1] bg-white/[0.04] text-[#A1A6B0]';

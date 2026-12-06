@@ -128,6 +128,7 @@ export function App() {
         onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
         onLoadProject={(path) => void workspace.handleLoadProject(path)}
         onReloadProject={() => void workspace.handleReloadProject()}
+        onToggleIncludeTests={workspace.handleToggleIncludeTests}
         onOpenSearch={() => setIsSearchOpen(true)}
         onOpenStacktrace={() => setIsStacktraceOpen(true)}
         onOpenPathFinder={() => setIsPathFinderOpen(true)}
@@ -161,6 +162,7 @@ export function App() {
             openNodes={canvas.decoratedNodes}
             activeNodeId={canvas.highlightedNodeId}
             savedFlows={workspace.savedFlows}
+            repoFlows={workspace.repoFlows}
             activeFlowId={activeFlowId}
             idePreference={idePreference}
             onSelectEntryPoint={(method) => void canvas.handleOpenRootMethod(method)}
@@ -169,6 +171,9 @@ export function App() {
             onSaveFlow={workspace.handleSaveFlow}
             onLoadFlow={(flow) => void workspace.handleLoadFlow(flow)}
             onDeleteFlow={workspace.handleDeleteFlow}
+            onSaveRepoFlow={(name) => void workspace.handleSaveRepoFlow(name)}
+            onLoadRepoFlow={(flow) => void workspace.handleLoadRepoFlow(flow)}
+            onDeleteRepoFlow={(flowId) => void workspace.handleDeleteRepoFlow(flowId)}
             onToggleIdePreference={handleToggleIdePreference}
           />
         )}

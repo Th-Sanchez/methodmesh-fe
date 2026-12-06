@@ -4,6 +4,7 @@ import {
   Bug,
   ChevronDown,
   Download,
+  FlaskConical,
   FolderOpen,
   GitCompare,
   History,
@@ -35,6 +36,7 @@ interface TopBarProps {
   onToggleSidebar: () => void;
   onLoadProject: (path: string) => void;
   onReloadProject: () => void;
+  onToggleIncludeTests: () => void;
   onOpenSearch: () => void;
   onOpenStacktrace: () => void;
   onOpenPathFinder: () => void;
@@ -63,6 +65,7 @@ export function TopBar({
   onToggleSidebar,
   onLoadProject,
   onReloadProject,
+  onToggleIncludeTests,
   onOpenSearch,
   onOpenStacktrace,
   onOpenPathFinder,
@@ -366,6 +369,25 @@ export function TopBar({
         {isLoaded && (
           <>
             <span className="mx-1 h-4 w-px bg-white/[0.08]" />
+            <button
+              type="button"
+              onClick={onToggleIncludeTests}
+              disabled={isReloading}
+              title={
+                projectStatus?.includeTests
+                  ? 'Fontes de teste (src/test/java) ativos — clique para desativar'
+                  : 'Incluir src/test/java na indexação para ver testes que exercitam métodos'
+              }
+              className={`h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] transition cursor-pointer disabled:opacity-45 ${
+                projectStatus?.includeTests
+                  ? 'bg-[#38BDF8]/15 text-[#7DD3FC] border border-[#38BDF8]/35'
+                  : 'text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05]'
+              }`}
+            >
+              <FlaskConical className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Tests</span>
+            </button>
+
             <button
               type="button"
               onClick={onOpenGitDiff}
