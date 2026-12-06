@@ -1,0 +1,135 @@
+import { AlertCircle, Bug, GitCompare, X } from 'lucide-react';
+
+export interface ActiveTraceSummary {
+  exceptionHeader: string | null;
+  matchedCount: number;
+  totalFrames: number;
+}
+
+export interface ActiveDiffSummary {
+  baseRef: string;
+  currentBranch: string | null;
+  changedMethodCount: number;
+  changedFileCount: number;
+}
+
+interface StatusBannersProps {
+  apiOnline: boolean;
+  bannerError: string | null;
+  bannerNotice: string | null;
+  activeTraceSummary: ActiveTraceSummary | null;
+  activeDiffSummary: ActiveDiffSummary | null;
+  onRetryConnect: () => void;
+  onDismissError: () => void;
+  onDismissNotice: () => void;
+  onClearTraceHighlight: () => void;
+  onClearGitDiff: () => void;
+}
+
+export function StatusBanners({
+  apiOnline,
+  bannerError,
+  bannerNotice,
+  activeTraceSummary,
+  activeDiffSummary,
+  onRetryConnect,
+  onDismissError,
+  onDismissNotice,
+  onClearTraceHighlight,
+  onClearGitDiff,
+}: StatusBannersProps) {
+  if (bannerError) {
+    return (
+      <div className="shrink-0 border-b border-[#E5484D]/25 bg-[#1B1113] px-4 py-1.5 text-[12px] text-[#F2B8B5] flex items-center justify-between gap-3 z-20">
+        <div className="flex items-center gap-2 min-w-0">
+          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-[#E5484D]" />
+          <span className="truncate">{bannerError}</span>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {!apiOnline && (
+            <button
+              type="button"
+              onClick={onRetryConnect}
+              className="rounded border border-white/[0.1] bg-white/[0.06] px-2 py-0.5 text-[11px] font-medium text-[#F7F8F8] hover:bg-white/[0.1] cursor-pointer"
+            >
+              Tentar novamente
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onDismissError}
+            className="rounded p-0.5 text-[#8A8F98] hover:text-[#F7F8F8] cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (activeTraceSummary) {
+    return (
+      <div className="shrink-0 border-b border-[#E5484D]/25 bg-[#161012] px-4 py-1.5 text-[12px] text-[#E3E4E8] flex items-center justify-between gap-3 z-20">
+        <div className="flex items-center gap-2 min-w-0">
+          <Bug className="h-3.5 w-3.5 shrink-0 text-[#E5484D]" />
+          <span className="font-mono text-[11.5px] text-[#F2B8B5] truncate">
+            {activeTraceSummary.exceptionHeader ?? 'Stacktrace ativa'}
+          </span>
+          <span className="text-[#5C6066]">·</span>
+          <span className="font-mono text-[11px] text-[#8A8F98] shrink-0 tabular-nums">
+            {activeTraceSummary.matchedCount}/{activeTraceSummary.totalFrames} frames do projeto
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onClearTraceHighlight}
+          className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
+        >
+          Limpar destaque
+        </button>
+      </div>
+    );
+  }
+
+  if (activeDiffSummary) {
+    return (
+      <div className="shrink-0 border-b border-[#E5A93B]/25 bg-[#17140E] px-4 py-1.5 text-[12px] text-[#E3E4E8] flex items-center justify-between gap-3 z-20">
+        <div className="flex items-center gap-2 min-w-0">
+          <GitCompare className="h-3.5 w-3.5 shrink-0 text-[#E5A93B]" />
+          <span className="font-mono text-[11.5px] text-[#EBC275] truncate">
+            PR / Diff vs {activeDiffSummary.baseRef}
+            {activeDiffSummary.currentBranch ? ` (${activeDiffSummary.currentBranch})` : ''}
+          </span>
+          <span className="text-[#5C6066]">·</span>
+          <span className="font-mono text-[11px] text-[#8A8F98] shrink-0 tabular-nums">
+            {activeDiffSummary.changedMethodCount} métodos em {activeDiffSummary.changedFileCount} arquivos
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onClearGitDiff}
+          className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
+        >
+          Limpar diff
+        </button>
+      </div>
+    );
+  }
+
+  if (bannerNotice) {
+    return (
+      <div className="shrink-0 border-b border-[#5E6AD2]/25 bg-[#11131C] px-4 py-1.5 text-[12px] text-[#C8CBD0] flex items-center justify-between gap-3 z-20">
+        <span className="truncate">{bannerNotice}</span>
+        <button
+          type="button"
+          onClick={onDismissNotice}
+          className="rounded p-0.5 text-[#8A8F98] hover:text-[#F7F8F8] cursor-pointer"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+    );
+  }
+
+  return null;
+}

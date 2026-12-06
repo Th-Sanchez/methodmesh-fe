@@ -25,9 +25,10 @@ npm run dev
 
 A aplicação sobe em `http://localhost:5173` com proxy automático `/api` → `http://localhost:8080` (sobrescrevível via `VITE_API_BASE_URL`, veja `.env.example`).
 
-## Build de produção
+## Testes e Build de produção
 
 ```bash
+npm test
 npm run build
 ```
 
