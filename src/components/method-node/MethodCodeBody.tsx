@@ -1,9 +1,15 @@
-import type { RefObject } from 'react';
+import { Fragment, type RefObject } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import type { ThemedToken } from 'shiki/core';
 import { Loader2 } from 'lucide-react';
 import type { NodeDataFlowInfo, NodeTraceInfo } from '../../canvas/types';
-import type { DataFlowLineDto, DataFlowRole, MethodDetailResponse, OutgoingCallDto } from '../../types/api';
+import type {
+  DataFlowLineDto,
+  DataFlowRole,
+  DeletedDiffHunkDto,
+  MethodDetailResponse,
+  OutgoingCallDto,
+} from '../../types/api';
 import { buildLineSegments } from '../../utils/lineSegments';
 import { MultiTargetPopover } from './MultiTargetPopover';
 
@@ -57,6 +63,7 @@ interface MethodCodeBodyProps {
   allSourceHandleLineSet: Set<number>;
   expandedSet: Set<string>;
   addedDiffLineSet: Set<number>;
+  deletedDiffHunks: DeletedDiffHunkDto[];
   loadingCallId: string | null;
   traceInfo: NodeTraceInfo | null;
   dataFlowInfo: NodeDataFlowInfo | null;
@@ -89,6 +96,7 @@ export function MethodCodeBody({
   allSourceHandleLineSet,
   expandedSet,
   addedDiffLineSet,
+  deletedDiffHunks,
   loadingCallId,
   traceInfo,
   dataFlowInfo,
@@ -110,9 +118,39 @@ export function MethodCodeBody({
       diagnosticByLine.set(diag.relativeLine, diag);
     }
   }
+  const deletedAfterLineMap = new Map<number, string[]>();
+  for (const hunk of deletedDiffHunks) {
+    const existing = deletedAfterLineMap.get(hunk.afterRelativeLine);
+    if (existing) {
+      existing.push(...hunk.lines);
+    } else {
+      deletedAfterLineMap.set(hunk.afterRelativeLine, [...hunk.lines]);
+    }
+  }
+
+  const renderDeletedBlock = (afterLine: number) => {
+    const removed = deletedAfterLineMap.get(afterLine);
+    if (!removed || removed.length === 0) {
+      return null;
+    }
+    return removed.map((deletedText, idx) => (
+      <div
+        key={`del-${afterLine}-${idx}`}
+        className="relative flex items-start pr-5 bg-[#E5484D]/[0.11] shadow-[inset_2px_0_0_rgba(229,72,77,0.75)] select-text"
+      >
+        <span className="w-11 shrink-0 select-none pr-3 text-right text-[11px] tabular-nums text-[#F2B8B5]/80 font-medium">
+          -
+        </span>
+        <div className="flex-1 whitespace-pre-wrap break-words pr-2 text-[#F2B8B5]/80 line-through decoration-[#E5484D]/35">
+          {deletedText.length > 0 ? deletedText : '\u00A0'}
+        </div>
+      </div>
+    ));
+  };
 
   return (
     <div className="rounded-b-lg bg-[#0D0E11] py-2 font-mono text-[12px] leading-[22px] select-text">
+      {renderDeletedBlock(0)}
       {rawLines.map((rawLine, lineIdx) => {
         const relativeLine = lineIdx + 1;
         const fileLineNumber = method.startLine + lineIdx;
@@ -132,9 +170,9 @@ export function MethodCodeBody({
         const diagOnLine = diagnosticByLine.get(relativeLine) ?? null;
 
         return (
-          <div
-            key={relativeLine}
-            onMouseEnter={() => {
+          <Fragment key={relativeLine}>
+            <div
+              onMouseEnter={() => {
               if (hasSourceHandle) {
                 onHoverCallLine(method.id, relativeLine);
               }
@@ -266,18 +304,20 @@ export function MethodCodeBody({
               />
             )}
 
-            {isPickerOnThisLine && activeMultiCall && (
-              <MultiTargetPopover
-                pickerRef={pickerRef}
-                methodId={method.id}
-                call={activeMultiCall}
-                expandedSet={expandedSet}
-                onClose={onCloseMultiPicker}
-                onExpandTarget={onExpandTarget}
-                onExpandMultipleTargets={onExpandMultipleTargets}
-              />
-            )}
-          </div>
+              {isPickerOnThisLine && activeMultiCall && (
+                <MultiTargetPopover
+                  pickerRef={pickerRef}
+                  methodId={method.id}
+                  call={activeMultiCall}
+                  expandedSet={expandedSet}
+                  onClose={onCloseMultiPicker}
+                  onExpandTarget={onExpandTarget}
+                  onExpandMultipleTargets={onExpandMultipleTargets}
+                />
+              )}
+            </div>
+            {renderDeletedBlock(relativeLine)}
+          </Fragment>
         );
       })}
     </div>

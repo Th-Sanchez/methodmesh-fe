@@ -1,18 +1,11 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { Loader2 } from 'lucide-react';
 import { SpatialCanvas } from './canvas/SpatialCanvas';
-import { AiAssistantModal } from './components/AiAssistantModal';
 import { EntryPointsPanel } from './components/EntryPointsPanel';
-import { ExportFlowModal } from './components/ExportFlowModal';
-import { GitDiffModal } from './components/GitDiffModal';
 import { LeftSidebar } from './components/LeftSidebar';
-import { MethodSearchModal } from './components/MethodSearchModal';
-import { PathFinderModal } from './components/PathFinderModal';
-import { StacktraceModal } from './components/StacktraceModal';
 import { StatusBanners } from './components/StatusBanners';
 import { TopBar } from './components/TopBar';
-import { TypeInspectorModal } from './components/TypeInspectorModal';
 import { useCanvasGraph } from './hooks/useCanvasGraph';
 import { useProjectWorkspace } from './hooks/useProjectWorkspace';
 import {
@@ -21,6 +14,28 @@ import {
   getIdePreference,
   saveIdePreference,
 } from './utils/ideLinks';
+
+const MethodSearchModal = lazy(() =>
+  import('./components/MethodSearchModal').then((m) => ({ default: m.MethodSearchModal })),
+);
+const StacktraceModal = lazy(() =>
+  import('./components/StacktraceModal').then((m) => ({ default: m.StacktraceModal })),
+);
+const PathFinderModal = lazy(() =>
+  import('./components/PathFinderModal').then((m) => ({ default: m.PathFinderModal })),
+);
+const GitDiffModal = lazy(() =>
+  import('./components/GitDiffModal').then((m) => ({ default: m.GitDiffModal })),
+);
+const ExportFlowModal = lazy(() =>
+  import('./components/ExportFlowModal').then((m) => ({ default: m.ExportFlowModal })),
+);
+const AiAssistantModal = lazy(() =>
+  import('./components/AiAssistantModal').then((m) => ({ default: m.AiAssistantModal })),
+);
+const TypeInspectorModal = lazy(() =>
+  import('./components/TypeInspectorModal').then((m) => ({ default: m.TypeInspectorModal })),
+);
 
 export function App() {
   const [idePreference, setIdePreference] = useState<IdePreference>(() => getIdePreference());
@@ -111,7 +126,6 @@ export function App() {
 
   const currentSnapshotForExport = useMemo(
     () => canvas.buildCurrentSnapshot(),
-    // Recompute whenever export modal opens or canvas changes
     [canvas.buildCurrentSnapshot, canvas.nodes, canvas.noteNodes, canvas.edges, isExportOpen],
   );
 
@@ -147,6 +161,10 @@ export function App() {
         onAutoLayout={canvas.handleAutoLayout}
         onFitView={canvas.handleFitView}
         onClearCanvas={canvas.handleClearCanvas}
+        canUndo={canvas.canUndo}
+        canRedo={canvas.canRedo}
+        onUndo={canvas.handleUndo}
+        onRedo={canvas.handleRedo}
       />
 
       <StatusBanners
@@ -157,6 +175,7 @@ export function App() {
         activeDiffSummary={canvas.activeDiffSummary}
         activeDataFlowSummary={canvas.activeDataFlowSummary}
         activeImpactSummary={canvas.activeImpactSummary}
+        activeSpotlightSummary={canvas.activeSpotlightSummary}
         onRetryConnect={() => void workspace.hydrateFromBackend()}
         onDismissError={() => setBannerError(null)}
         onDismissNotice={() => setBannerNotice(null)}
@@ -164,6 +183,7 @@ export function App() {
         onClearGitDiff={canvas.handleClearGitDiff}
         onClearDataFlow={canvas.handleClearDataFlow}
         onClearImpact={canvas.handleClearImpact}
+        onClearSpotlight={canvas.handleClearSpotlight}
       />
 
       <div className="flex-1 flex min-h-0 relative">
@@ -223,63 +243,79 @@ export function App() {
         </main>
       </div>
 
-      <MethodSearchModal
-        isOpen={isSearchOpen}
-        entryPointCount={
-          workspace.projectStatus?.stats?.entryPointCount ?? workspace.entryPoints.length
-        }
-        onClose={() => setIsSearchOpen(false)}
-        onSelectMethod={(method) => void canvas.handleOpenRootMethod(method)}
-      />
+      <Suspense fallback={null}>
+        {isSearchOpen && (
+          <MethodSearchModal
+            isOpen={isSearchOpen}
+            entryPointCount={
+              workspace.projectStatus?.stats?.entryPointCount ?? workspace.entryPoints.length
+            }
+            onClose={() => setIsSearchOpen(false)}
+            onSelectMethod={(method) => void canvas.handleOpenRootMethod(method)}
+          />
+        )}
 
-      <StacktraceModal
-        isOpen={isStacktraceOpen}
-        hasExistingNodes={canvas.decoratedNodes.length > 0}
-        onClose={() => setIsStacktraceOpen(false)}
-        onApplyStacktrace={canvas.handleApplyStacktrace}
-      />
+        {isStacktraceOpen && (
+          <StacktraceModal
+            isOpen={isStacktraceOpen}
+            hasExistingNodes={canvas.decoratedNodes.length > 0}
+            onClose={() => setIsStacktraceOpen(false)}
+            onApplyStacktrace={canvas.handleApplyStacktrace}
+          />
+        )}
 
-      <PathFinderModal
-        isOpen={isPathFinderOpen}
-        hasExistingNodes={canvas.decoratedNodes.length > 0}
-        onClose={() => setIsPathFinderOpen(false)}
-        onApplyPaths={canvas.handleApplyPaths}
-      />
+        {isPathFinderOpen && (
+          <PathFinderModal
+            isOpen={isPathFinderOpen}
+            hasExistingNodes={canvas.decoratedNodes.length > 0}
+            onClose={() => setIsPathFinderOpen(false)}
+            onApplyPaths={canvas.handleApplyPaths}
+          />
+        )}
 
-      <GitDiffModal
-        isOpen={isGitDiffOpen}
-        hasExistingNodes={canvas.decoratedNodes.length > 0}
-        onClose={() => setIsGitDiffOpen(false)}
-        onApplyDiff={canvas.handleApplyGitDiff}
-      />
+        {isGitDiffOpen && (
+          <GitDiffModal
+            isOpen={isGitDiffOpen}
+            hasExistingNodes={canvas.decoratedNodes.length > 0}
+            onClose={() => setIsGitDiffOpen(false)}
+            onApplyDiff={canvas.handleApplyGitDiff}
+          />
+        )}
 
-      <ExportFlowModal
-        isOpen={isExportOpen}
-        projectName={workspace.projectStatus?.projectName ?? 'methodmesh'}
-        methodNodes={canvas.decoratedNodes}
-        allCanvasNodes={canvas.allCanvasNodes}
-        edges={canvas.decoratedEdges}
-        snapshot={currentSnapshotForExport}
-        onClose={() => setIsExportOpen(false)}
-        onImportSnapshot={(snap, name) => void workspace.handleImportSnapshot(snap, name)}
-      />
+        {isExportOpen && (
+          <ExportFlowModal
+            isOpen={isExportOpen}
+            projectName={workspace.projectStatus?.projectName ?? 'methodmesh'}
+            methodNodes={canvas.decoratedNodes}
+            allCanvasNodes={canvas.allCanvasNodes}
+            edges={canvas.decoratedEdges}
+            snapshot={currentSnapshotForExport}
+            onClose={() => setIsExportOpen(false)}
+            onImportSnapshot={(snap, name) => void workspace.handleImportSnapshot(snap, name)}
+          />
+        )}
 
-      <AiAssistantModal
-        isOpen={isAiOpen}
-        openMethodIds={canvas.decoratedNodes.map((n) => n.id)}
-        hasActiveDiff={canvas.activeDiffSummary !== null}
-        activeTraceHeader={canvas.activeTraceSummary?.exceptionHeader ?? null}
-        onClose={() => setIsAiOpen(false)}
-      />
+        {isAiOpen && (
+          <AiAssistantModal
+            isOpen={isAiOpen}
+            openMethodIds={canvas.decoratedNodes.map((n) => n.id)}
+            hasActiveDiff={canvas.activeDiffSummary !== null}
+            activeTraceHeader={canvas.activeTraceSummary?.exceptionHeader ?? null}
+            onClose={() => setIsAiOpen(false)}
+          />
+        )}
 
-      <TypeInspectorModal
-        typeFqn={inspectedTypeFqn}
-        idePreference={idePreference}
-        onClose={() => setInspectedTypeFqn(null)}
-        onSelectType={(fqn) => setInspectedTypeFqn(fqn)}
-        onOpenMethodOnCanvas={(method) => void canvas.handleOpenRootMethod(method)}
-        onOpenInIde={handleOpenInIde}
-      />
+        {inspectedTypeFqn && (
+          <TypeInspectorModal
+            typeFqn={inspectedTypeFqn}
+            idePreference={idePreference}
+            onClose={() => setInspectedTypeFqn(null)}
+            onSelectType={(fqn) => setInspectedTypeFqn(fqn)}
+            onOpenMethodOnCanvas={(method) => void canvas.handleOpenRootMethod(method)}
+            onOpenInIde={handleOpenInIde}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

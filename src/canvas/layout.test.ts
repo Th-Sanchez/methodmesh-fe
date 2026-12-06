@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   autoLayoutGraph,
+  collectConnectedChainIds,
   collectExclusiveDescendantIds,
   computeCallerNodePosition,
   computeChildNodePosition,
@@ -57,6 +58,8 @@ function makeNode(
     data: {
       method,
       isHighlighted: false,
+      isSpotlighted: false,
+      isDimmed: false,
       isCollapsed,
       hasChildNodes: false,
       expandedTargetIds: [],
@@ -79,6 +82,7 @@ function makeNode(
       onTraceDataFlow: () => {},
       onOpenInIde: () => {},
       onToggleCollapse: () => {},
+      onToggleSpotlight: () => {},
       onCloseNode: () => {},
       onCloseSubtree: () => {},
       onHoverNode: () => {},
@@ -178,5 +182,17 @@ describe('layout', () => {
 
     const exclusive = collectExclusiveDescendantIds('A', edges);
     expect([...exclusive].sort()).toEqual(['B', 'D']);
+  });
+
+  it('collects transitive ancestors and descendants for Spotlight chain excluding disconnected branches', () => {
+    // R -> A -> B -> C, and disconnected X -> Y
+    const edges = [
+      makeEdge('R', 'A'),
+      makeEdge('A', 'B'),
+      makeEdge('B', 'C'),
+      makeEdge('X', 'Y'),
+    ];
+    const chain = collectConnectedChainIds('B', edges);
+    expect([...chain].sort()).toEqual(['A', 'B', 'C', 'R']);
   });
 });

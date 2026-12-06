@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   applyEdgeChanges,
   applyNodeChanges,
@@ -17,6 +17,7 @@ import { buildEdge, decorateEdgesForHover, findCallerCallMatches } from '../canv
 import { buildGroupBackdropNodes } from '../canvas/grouping';
 import {
   autoLayoutGraph,
+  collectConnectedChainIds,
   collectExclusiveDescendantIds,
   computeCallerNodePosition,
   computeChildNodePosition,
@@ -35,6 +36,7 @@ import type {
   ActiveDataFlowSummary,
   ActiveDiffSummary,
   ActiveImpactSummary,
+  ActiveSpotlightSummary,
   ActiveTraceSummary,
 } from '../components/StatusBanners';
 import type {
@@ -46,6 +48,16 @@ import type {
 } from '../types/api';
 import type { CanvasSnapshot, GroupByMode, NoteTone, PersistedNote } from '../utils/canvasStorage';
 import type { IdePreference } from '../utils/ideLinks';
+
+interface HistoryEntry {
+  nodes: MethodFlowNode[];
+  noteNodes: NoteFlowNode[];
+  edges: MethodFlowEdge[];
+  collapsedNodeIds: Set<string>;
+  groupBy: GroupByMode;
+}
+
+const MAX_HISTORY = 40;
 
 interface UseCanvasGraphOptions {
   idePreference: IdePreference;
@@ -89,6 +101,10 @@ export function useCanvasGraph({
   const [dataFlowByNodeId, setDataFlowByNodeId] = useState<Record<string, NodeDataFlowInfo>>({});
   const [activeDataFlowSummary, setActiveDataFlowSummary] = useState<ActiveDataFlowSummary | null>(null);
   const [activeImpactSummary, setActiveImpactSummary] = useState<ActiveImpactSummary | null>(null);
+  const [spotlightNodeId, setSpotlightNodeId] = useState<string | null>(null);
+
+  const [canUndo, setCanUndo] = useState(false);
+  const [canRedo, setCanRedo] = useState(false);
 
   const nodesRef = useRef<MethodFlowNode[]>(nodes);
   nodesRef.current = nodes;
@@ -99,11 +115,91 @@ export function useCanvasGraph({
   const edgesRef = useRef<MethodFlowEdge[]>(edges);
   edgesRef.current = edges;
 
+  const collapsedRef = useRef<Set<string>>(collapsedNodeIds);
+  collapsedRef.current = collapsedNodeIds;
+
+  const groupByRef = useRef<GroupByMode>(groupBy);
+  groupByRef.current = groupBy;
+
+  const hoveredNodeIdRef = useRef<string | null>(hoveredNodeId);
+  hoveredNodeIdRef.current = hoveredNodeId;
+
+  const highlightedNodeIdRef = useRef<string | null>(highlightedNodeId);
+  highlightedNodeIdRef.current = highlightedNodeId;
+
+  const spotlightNodeIdRef = useRef<string | null>(spotlightNodeId);
+  spotlightNodeIdRef.current = spotlightNodeId;
+
+  const pastRef = useRef<HistoryEntry[]>([]);
+  const futureRef = useRef<HistoryEntry[]>([]);
+
   const idePreferenceRef = useRef<IdePreference>(idePreference);
   idePreferenceRef.current = idePreference;
 
   const isHydratingCanvasRef = useRef(false);
   const highlightTimerRef = useRef<number | null>(null);
+
+  const captureHistoryEntry = useCallback(
+    (): HistoryEntry => ({
+      nodes: nodesRef.current.map((n) => ({ ...n, position: { ...n.position } })),
+      noteNodes: noteNodesRef.current.map((n) => ({ ...n, position: { ...n.position } })),
+      edges: [...edgesRef.current],
+      collapsedNodeIds: new Set(collapsedRef.current),
+      groupBy: groupByRef.current,
+    }),
+    [],
+  );
+
+  const pushHistory = useCallback(() => {
+    const entry = captureHistoryEntry();
+    pastRef.current = [...pastRef.current.slice(-(MAX_HISTORY - 1)), entry];
+    futureRef.current = [];
+    setCanUndo(pastRef.current.length > 0);
+    setCanRedo(false);
+  }, [captureHistoryEntry]);
+
+  const applyHistoryEntry = useCallback((entry: HistoryEntry) => {
+    setNodes(entry.nodes);
+    setNoteNodes(entry.noteNodes);
+    setEdges(entry.edges);
+    setCollapsedNodeIds(new Set(entry.collapsedNodeIds));
+    setGroupBy(entry.groupBy);
+    setSpotlightNodeId((cur) =>
+      cur && entry.nodes.some((n) => n.id === cur) ? cur : null,
+    );
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    if (pastRef.current.length === 0) {
+      return;
+    }
+    const previous = pastRef.current[pastRef.current.length - 1];
+    pastRef.current = pastRef.current.slice(0, -1);
+    futureRef.current = [...futureRef.current, captureHistoryEntry()];
+    applyHistoryEntry(previous);
+    setCanUndo(pastRef.current.length > 0);
+    setCanRedo(futureRef.current.length > 0);
+  }, [applyHistoryEntry, captureHistoryEntry]);
+
+  const handleRedo = useCallback(() => {
+    if (futureRef.current.length === 0) {
+      return;
+    }
+    const next = futureRef.current[futureRef.current.length - 1];
+    futureRef.current = futureRef.current.slice(0, -1);
+    pastRef.current = [...pastRef.current, captureHistoryEntry()];
+    applyHistoryEntry(next);
+    setCanUndo(pastRef.current.length > 0);
+    setCanRedo(futureRef.current.length > 0);
+  }, [applyHistoryEntry, captureHistoryEntry]);
+
+  const handleToggleSpotlight = useCallback((methodId: string) => {
+    setSpotlightNodeId((current) => (current === methodId ? null : methodId));
+  }, []);
+
+  const handleClearSpotlight = useCallback(() => {
+    setSpotlightNodeId(null);
+  }, []);
 
   const pulseNodeHighlight = useCallback((nodeId: string) => {
     setHighlightedNodeId(nodeId);
@@ -134,9 +230,13 @@ export function useCanvasGraph({
     );
   }, []);
 
-  const handleDeleteNote = useCallback((noteId: string) => {
-    setNoteNodes((prev) => prev.filter((n) => n.id !== noteId));
-  }, []);
+  const handleDeleteNote = useCallback(
+    (noteId: string) => {
+      pushHistory();
+      setNoteNodes((prev) => prev.filter((n) => n.id !== noteId));
+    },
+    [pushHistory],
+  );
 
   const createNoteFlowNode = useCallback(
     (persisted: PersistedNote): NoteFlowNode => ({
@@ -155,6 +255,7 @@ export function useCanvasGraph({
   );
 
   const handleAddNote = useCallback(() => {
+    pushHistory();
     const existing = nodesRef.current;
     const minX = existing.length > 0 ? Math.min(...existing.map((n) => n.position.x)) : 80;
     const minY = existing.length > 0 ? Math.min(...existing.map((n) => n.position.y)) : 80;
@@ -170,8 +271,9 @@ export function useCanvasGraph({
   }, [createNoteFlowNode]);
 
   const handleCycleGroupBy = useCallback(() => {
+    pushHistory();
     setGroupBy((prev) => (prev === 'none' ? 'module' : prev === 'module' ? 'package' : 'none'));
-  }, []);
+  }, [pushHistory]);
 
   const onNodesChange: OnNodesChange<CanvasFlowNode> = useCallback((changes) => {
     const methodIds = new Set(nodesRef.current.map((n) => n.id));
@@ -215,49 +317,59 @@ export function useCanvasGraph({
     });
   }, []);
 
-  const handleCloseNode = useCallback((methodId: string) => {
-    setNodes((prev) => prev.filter((n) => n.id !== methodId));
-    setEdges((prev) => prev.filter((e) => e.source !== methodId && e.target !== methodId));
-    setCollapsedNodeIds((prev) => {
-      if (!prev.has(methodId)) {
-        return prev;
-      }
-      const next = new Set(prev);
-      next.delete(methodId);
-      return next;
-    });
-    setTraceInfoByNodeId((prev) => {
-      if (!(methodId in prev)) {
-        return prev;
-      }
-      const next = { ...prev };
-      delete next[methodId];
-      return next;
-    });
-  }, []);
+  const handleCloseNode = useCallback(
+    (methodId: string) => {
+      pushHistory();
+      setNodes((prev) => prev.filter((n) => n.id !== methodId));
+      setEdges((prev) => prev.filter((e) => e.source !== methodId && e.target !== methodId));
+      setCollapsedNodeIds((prev) => {
+        if (!prev.has(methodId)) {
+          return prev;
+        }
+        const next = new Set(prev);
+        next.delete(methodId);
+        return next;
+      });
+      setTraceInfoByNodeId((prev) => {
+        if (!(methodId in prev)) {
+          return prev;
+        }
+        const next = { ...prev };
+        delete next[methodId];
+        return next;
+      });
+      setSpotlightNodeId((cur) => (cur === methodId ? null : cur));
+    },
+    [pushHistory],
+  );
 
-  const handleCloseSubtree = useCallback((rootMethodId: string) => {
-    const descendantIds = collectExclusiveDescendantIds(rootMethodId, edgesRef.current);
-    if (descendantIds.size === 0) {
-      return;
-    }
-    setNodes((prev) => prev.filter((n) => !descendantIds.has(n.id)));
-    setEdges((prev) =>
-      prev.filter(
-        (e) =>
-          !descendantIds.has(e.source) &&
-          !descendantIds.has(e.target) &&
-          !(e.source === rootMethodId && descendantIds.has(e.target)),
-      ),
-    );
-    setCollapsedNodeIds((prev) => {
-      const next = new Set(prev);
-      for (const id of descendantIds) {
-        next.delete(id);
+  const handleCloseSubtree = useCallback(
+    (rootMethodId: string) => {
+      const descendantIds = collectExclusiveDescendantIds(rootMethodId, edgesRef.current);
+      if (descendantIds.size === 0) {
+        return;
       }
-      return next;
-    });
-  }, []);
+      pushHistory();
+      setNodes((prev) => prev.filter((n) => !descendantIds.has(n.id)));
+      setEdges((prev) =>
+        prev.filter(
+          (e) =>
+            !descendantIds.has(e.source) &&
+            !descendantIds.has(e.target) &&
+            !(e.source === rootMethodId && descendantIds.has(e.target)),
+        ),
+      );
+      setCollapsedNodeIds((prev) => {
+        const next = new Set(prev);
+        for (const id of descendantIds) {
+          next.delete(id);
+        }
+        return next;
+      });
+      setSpotlightNodeId((cur) => (cur && descendantIds.has(cur) ? null : cur));
+    },
+    [pushHistory],
+  );
 
   const handleHoverCallLine = useCallback((sourceId: string, relativeLine: number | null) => {
     if (relativeLine === null) {
@@ -303,6 +415,8 @@ export function useCanvasGraph({
       data: {
         method,
         isHighlighted: false,
+        isSpotlighted: false,
+        isDimmed: false,
         isCollapsed: false,
         hasChildNodes: false,
         expandedTargetIds: [],
@@ -327,13 +441,22 @@ export function useCanvasGraph({
         onTraceDataFlow: (mid, sym) => traceDataFlowRef.current(mid, sym),
         onOpenInIde,
         onToggleCollapse: handleToggleCollapse,
+        onToggleSpotlight: handleToggleSpotlight,
         onCloseNode: handleCloseNode,
         onCloseSubtree: handleCloseSubtree,
         onHoverNode: setHoveredNodeId,
         onHoverCallLine: handleHoverCallLine,
       },
     }),
-    [onInspectType, onOpenInIde, handleToggleCollapse, handleCloseNode, handleCloseSubtree, handleHoverCallLine],
+    [
+      onInspectType,
+      onOpenInIde,
+      handleToggleCollapse,
+      handleToggleSpotlight,
+      handleCloseNode,
+      handleCloseSubtree,
+      handleHoverCallLine,
+    ],
   );
 
   const handleExpandTarget = useCallback(
@@ -360,6 +483,7 @@ export function useCanvasGraph({
       setLoadingCallId(loadingKey);
       try {
         const detail = await getMethodDetail(targetMethodId);
+        pushHistory();
         setNodes((prev) => {
           if (prev.some((n) => n.id === detail.id)) {
             return prev;
@@ -567,6 +691,7 @@ export function useCanvasGraph({
 
       try {
         const response = await expandMethodGraph(methodId, maxDepth, 30);
+        pushHistory();
 
         const nextEdges = [...edgesRef.current];
         for (const dto of response.edges) {
@@ -655,6 +780,7 @@ export function useCanvasGraph({
       setAnalyzingImpactNodeId(targetMethodId);
       try {
         const result = await analyzeMethodImpact(targetMethodId, 6, 40);
+        pushHistory();
 
         const nextEdges = [...edgesRef.current];
         for (const dto of result.edges) {
@@ -833,6 +959,7 @@ export function useCanvasGraph({
 
       try {
         const detail = await getMethodDetail(method.id);
+        pushHistory();
         setNodes((prev) => {
           if (prev.some((n) => n.id === detail.id)) {
             return prev;
@@ -932,6 +1059,7 @@ export function useCanvasGraph({
       }
 
       const laidOut = autoLayoutGraph(baseNodes, baseEdges);
+      pushHistory();
       setNodes(laidOut);
       setEdges(baseEdges);
       if (replaceCanvas) {
@@ -962,6 +1090,7 @@ export function useCanvasGraph({
           addedLineCount: item.addedLineCount,
           deletedLineCount: item.deletedLineCount,
           addedRelativeLines: item.addedRelativeLines,
+          deletedHunks: item.deletedHunks ?? [],
         };
       }
       setDiffInfoByNodeId(nextDiffMap);
@@ -996,6 +1125,7 @@ export function useCanvasGraph({
       }
 
       const laidOut = autoLayoutGraph(baseNodes, baseEdges);
+      pushHistory();
       setNodes(laidOut);
       setEdges(baseEdges);
       if (replaceCanvas) {
@@ -1069,6 +1199,7 @@ export function useCanvasGraph({
       }
 
       const laidOut = autoLayoutGraph(baseNodes, baseEdges);
+      pushHistory();
       setNodes(laidOut);
       setEdges(baseEdges);
       if (replaceCanvas) {
@@ -1106,9 +1237,10 @@ export function useCanvasGraph({
   }, []);
 
   const handleAutoLayout = useCallback(() => {
+    pushHistory();
     setNodes((prev) => autoLayoutGraph(prev, edgesRef.current));
     setFitViewNonce((n) => n + 1);
-  }, []);
+  }, [pushHistory]);
 
   const handleFitView = useCallback(() => {
     setFitViewNonce((n) => n + 1);
@@ -1122,9 +1254,13 @@ export function useCanvasGraph({
     setDataFlowByNodeId({});
     setActiveDataFlowSummary(null);
     setActiveImpactSummary(null);
+    setSpotlightNodeId(null);
   }, []);
 
   const handleClearCanvas = useCallback(() => {
+    if (nodesRef.current.length > 0 || noteNodesRef.current.length > 0) {
+      pushHistory();
+    }
     setNodes([]);
     setNoteNodes([]);
     setEdges([]);
@@ -1137,7 +1273,78 @@ export function useCanvasGraph({
     onActiveFlowCleared();
     resetOverlays();
     onNotice(null);
-  }, [onActiveFlowCleared, onNotice, resetOverlays]);
+  }, [onActiveFlowCleared, onNotice, pushHistory, resetOverlays]);
+
+  // Global keyboard shortcuts: Undo/Redo (Ctrl+Z/Y), Spotlight (F / Esc), Connected Navigation (Alt+Left/Right)
+  useEffect(() => {
+    const isEditableTarget = (target: EventTarget | null): boolean => {
+      if (!(target instanceof HTMLElement)) {
+        return false;
+      }
+      const tag = target.tagName.toLowerCase();
+      return tag === 'input' || tag === 'textarea' || target.isContentEditable;
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (isEditableTarget(event.target)) {
+        return;
+      }
+
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+        event.preventDefault();
+        if (event.shiftKey) {
+          handleRedo();
+        } else {
+          handleUndo();
+        }
+        return;
+      }
+
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'y') {
+        event.preventDefault();
+        handleRedo();
+        return;
+      }
+
+      if (event.key === 'Escape' && spotlightNodeIdRef.current !== null) {
+        setSpotlightNodeId(null);
+        return;
+      }
+
+      if (!event.ctrlKey && !event.metaKey && !event.altKey && event.key.toLowerCase() === 'f') {
+        const candidateId =
+          hoveredNodeIdRef.current ?? highlightedNodeIdRef.current ?? spotlightNodeIdRef.current;
+        if (candidateId) {
+          event.preventDefault();
+          handleToggleSpotlight(candidateId);
+        }
+        return;
+      }
+
+      if (event.altKey && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
+        const anchorId =
+          highlightedNodeIdRef.current ??
+          hoveredNodeIdRef.current ??
+          spotlightNodeIdRef.current ??
+          nodesRef.current[0]?.id;
+        if (!anchorId) {
+          return;
+        }
+        const nextId =
+          event.key === 'ArrowRight'
+            ? edgesRef.current.find((e) => e.source === anchorId && e.target !== anchorId)?.target
+            : edgesRef.current.find((e) => e.target === anchorId && e.source !== anchorId)?.source;
+        if (nextId) {
+          event.preventDefault();
+          pulseNodeHighlight(nextId);
+          setFocusNodeId(nextId);
+        }
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleRedo, handleToggleSpotlight, handleUndo, pulseNodeHighlight]);
 
   const openNodeIds = useMemo(() => nodes.map((n) => n.id), [nodes]);
   const nodeIdsWithChildren = useMemo(() => {
@@ -1169,6 +1376,26 @@ export function useCanvasGraph({
     return map;
   }, [edges]);
 
+  const spotlightChainIds = useMemo(
+    () => (spotlightNodeId ? collectConnectedChainIds(spotlightNodeId, edges) : null),
+    [spotlightNodeId, edges],
+  );
+
+  const activeSpotlightSummary = useMemo<ActiveSpotlightSummary | null>(() => {
+    if (!spotlightNodeId || !spotlightChainIds) {
+      return null;
+    }
+    const target = nodes.find((n) => n.id === spotlightNodeId);
+    if (!target) {
+      return null;
+    }
+    return {
+      nodeLabel: `${target.data.method.className}#${target.data.method.methodName}`,
+      chainCount: spotlightChainIds.size,
+      totalNodes: nodes.length,
+    };
+  }, [spotlightNodeId, spotlightChainIds, nodes]);
+
   const decoratedNodes = useMemo(
     () =>
       nodes.map((node) => ({
@@ -1176,6 +1403,8 @@ export function useCanvasGraph({
         data: {
           ...node.data,
           isHighlighted: node.id === highlightedNodeId,
+          isSpotlighted: node.id === spotlightNodeId,
+          isDimmed: spotlightChainIds !== null && !spotlightChainIds.has(node.id),
           isCollapsed: collapsedNodeIds.has(node.id),
           hasChildNodes: nodeIdsWithChildren.has(node.id),
           expandedTargetIds: openNodeIds,
@@ -1193,6 +1422,8 @@ export function useCanvasGraph({
     [
       nodes,
       highlightedNodeId,
+      spotlightNodeId,
+      spotlightChainIds,
       collapsedNodeIds,
       nodeIdsWithChildren,
       openNodeIds,
@@ -1219,8 +1450,8 @@ export function useCanvasGraph({
   );
 
   const decoratedEdges = useMemo(
-    () => decorateEdgesForHover(edges, hoveredNodeId, hoveredCallLine),
-    [edges, hoveredNodeId, hoveredCallLine],
+    () => decorateEdgesForHover(edges, hoveredNodeId, hoveredCallLine, spotlightChainIds),
+    [edges, hoveredNodeId, hoveredCallLine, spotlightChainIds],
   );
 
   return {
@@ -1233,10 +1464,13 @@ export function useCanvasGraph({
     setFocusNodeId,
     highlightedNodeId,
     fitViewNonce,
+    canUndo,
+    canRedo,
     activeTraceSummary,
     activeDiffSummary,
     activeDataFlowSummary,
     activeImpactSummary,
+    activeSpotlightSummary,
     decoratedNodes,
     allCanvasNodes,
     decoratedEdges,
@@ -1244,6 +1478,9 @@ export function useCanvasGraph({
     isHydratingCanvasRef,
     onNodesChange,
     onEdgesChange,
+    handleUndo,
+    handleRedo,
+    handleClearSpotlight,
     handleAddNote,
     handleCycleGroupBy,
     handleCloseNode,

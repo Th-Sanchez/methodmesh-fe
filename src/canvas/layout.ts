@@ -282,3 +282,54 @@ export function collectExclusiveDescendantIds(
 
   return toRemove;
 }
+
+/**
+ * Collects focusNodeId plus all its transitive ancestors and descendants
+ * across the given edges (safe on cyclic graphs) for Spotlight / Focus mode.
+ */
+export function collectConnectedChainIds(
+  focusNodeId: string,
+  edges: MethodFlowEdge[],
+): Set<string> {
+  const outgoing = new Map<string, string[]>();
+  const incoming = new Map<string, string[]>();
+
+  for (const edge of edges) {
+    if (edge.source === edge.target) {
+      continue;
+    }
+    const outList = outgoing.get(edge.source);
+    if (outList) outList.push(edge.target);
+    else outgoing.set(edge.source, [edge.target]);
+
+    const inList = incoming.get(edge.target);
+    if (inList) inList.push(edge.source);
+    else incoming.set(edge.target, [edge.source]);
+  }
+
+  const connected = new Set<string>([focusNodeId]);
+
+  const downQueue = [focusNodeId];
+  while (downQueue.length > 0) {
+    const cur = downQueue.shift()!;
+    for (const next of outgoing.get(cur) ?? []) {
+      if (!connected.has(next)) {
+        connected.add(next);
+        downQueue.push(next);
+      }
+    }
+  }
+
+  const upQueue = [focusNodeId];
+  while (upQueue.length > 0) {
+    const cur = upQueue.shift()!;
+    for (const prev of incoming.get(cur) ?? []) {
+      if (!connected.has(prev)) {
+        connected.add(prev);
+        upQueue.push(prev);
+      }
+    }
+  }
+
+  return connected;
+}

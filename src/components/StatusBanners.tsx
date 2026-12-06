@@ -1,4 +1,4 @@
-import { AlertCircle, Bug, GitCompare, Radar, Waypoints, X } from 'lucide-react';
+import { AlertCircle, Bug, Crosshair, GitCompare, Radar, Waypoints, X } from 'lucide-react';
 
 export interface ActiveTraceSummary {
   exceptionHeader: string | null;
@@ -26,6 +26,12 @@ export interface ActiveImpactSummary {
   truncated: boolean;
 }
 
+export interface ActiveSpotlightSummary {
+  nodeLabel: string;
+  chainCount: number;
+  totalNodes: number;
+}
+
 interface StatusBannersProps {
   apiOnline: boolean;
   bannerError: string | null;
@@ -34,6 +40,7 @@ interface StatusBannersProps {
   activeDiffSummary: ActiveDiffSummary | null;
   activeDataFlowSummary: ActiveDataFlowSummary | null;
   activeImpactSummary: ActiveImpactSummary | null;
+  activeSpotlightSummary: ActiveSpotlightSummary | null;
   onRetryConnect: () => void;
   onDismissError: () => void;
   onDismissNotice: () => void;
@@ -41,6 +48,7 @@ interface StatusBannersProps {
   onClearGitDiff: () => void;
   onClearDataFlow: () => void;
   onClearImpact: () => void;
+  onClearSpotlight: () => void;
 }
 
 export function StatusBanners({
@@ -51,6 +59,7 @@ export function StatusBanners({
   activeDiffSummary,
   activeDataFlowSummary,
   activeImpactSummary,
+  activeSpotlightSummary,
   onRetryConnect,
   onDismissError,
   onDismissNotice,
@@ -58,6 +67,7 @@ export function StatusBanners({
   onClearGitDiff,
   onClearDataFlow,
   onClearImpact,
+  onClearSpotlight,
 }: StatusBannersProps) {
   if (bannerError) {
     return (
@@ -189,6 +199,30 @@ export function StatusBanners({
           className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
         >
           Fechar resumo
+        </button>
+      </div>
+    );
+  }
+
+  if (activeSpotlightSummary) {
+    return (
+      <div className="shrink-0 border-b border-[#5E6AD2]/30 bg-[#10121C] px-4 py-1.5 text-[12px] text-[#E3E4E8] flex items-center justify-between gap-3 z-20">
+        <div className="flex items-center gap-2 min-w-0">
+          <Crosshair className="h-3.5 w-3.5 shrink-0 text-[#8B90F7]" />
+          <span className="font-mono text-[11.5px] text-[#C4C8FA] truncate">
+            Spotlight: {activeSpotlightSummary.nodeLabel}
+          </span>
+          <span className="text-[#5C6066]">·</span>
+          <span className="font-mono text-[11px] text-[#8A8F98] shrink-0 tabular-nums">
+            {activeSpotlightSummary.chainCount}/{activeSpotlightSummary.totalNodes} nós na cadeia · Esc para sair
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onClearSpotlight}
+          className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
+        >
+          Sair do Spotlight
         </button>
       </div>
     );

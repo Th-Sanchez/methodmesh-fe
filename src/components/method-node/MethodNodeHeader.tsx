@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Braces,
   ChevronsRight,
+  Crosshair,
   ExternalLink,
   Loader2,
   Minus,
@@ -91,6 +92,7 @@ function extractMethodParamNames(method: MethodDetailResponse): string[] {
 interface MethodNodeHeaderProps {
   method: MethodDetailResponse;
   isCollapsed: boolean;
+  isSpotlighted: boolean;
   hasChildNodes: boolean;
   hasOutgoingProjectCalls: boolean;
   hasClassContext: boolean;
@@ -129,6 +131,7 @@ interface MethodNodeHeaderProps {
   onTraceDataFlow: (methodId: string, symbol: string) => void;
   onOpenInIde: (filePath: string, line: number) => void;
   onToggleCollapse: (methodId: string) => void;
+  onToggleSpotlight: (methodId: string) => void;
   onCloseNode: (methodId: string) => void;
   onCloseSubtree: (methodId: string) => void;
 }
@@ -142,6 +145,7 @@ const AUTO_EXPAND_OPTIONS = [
 export function MethodNodeHeader({
   method,
   isCollapsed,
+  isSpotlighted,
   hasChildNodes,
   hasOutgoingProjectCalls,
   hasClassContext,
@@ -180,6 +184,7 @@ export function MethodNodeHeader({
   onTraceDataFlow,
   onOpenInIde,
   onToggleCollapse,
+  onToggleSpotlight,
   onCloseNode,
   onCloseSubtree,
 }: MethodNodeHeaderProps) {
@@ -633,6 +638,26 @@ export function MethodNodeHeader({
           }`}
         >
           <Braces className="h-3.5 w-3.5" />
+        </button>
+
+        <button
+          type="button"
+          title={
+            isSpotlighted
+              ? 'Sair do Spotlight (tecla F ou Esc)'
+              : 'Spotlight — focar apenas a cadeia ancestral e descendente deste nó (tecla F)'
+          }
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggleSpotlight(method.id);
+          }}
+          className={`nodrag rounded p-1 transition cursor-pointer ${
+            isSpotlighted
+              ? 'bg-[#5E6AD2]/20 text-[#A8AEF9]'
+              : 'text-[#6E727B] hover:bg-white/[0.06] hover:text-[#F7F8F8]'
+          }`}
+        >
+          <Crosshair className="h-3.5 w-3.5" />
         </button>
 
         <button

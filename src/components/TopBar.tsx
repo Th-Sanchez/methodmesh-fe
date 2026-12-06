@@ -12,12 +12,14 @@ import {
   Loader2,
   Maximize2,
   PanelLeft,
+  Redo2,
   RefreshCw,
   Route,
   Search,
   Sparkles,
   StickyNote,
   Trash2,
+  Undo2,
 } from 'lucide-react';
 import type { ProjectStatusResponse } from '../types/api';
 import type { GroupByMode } from '../utils/canvasStorage';
@@ -50,6 +52,10 @@ interface TopBarProps {
   onAutoLayout: () => void;
   onFitView: () => void;
   onClearCanvas: () => void;
+  canUndo: boolean;
+  canRedo: boolean;
+  onUndo: () => void;
+  onRedo: () => void;
 }
 
 export function TopBar({
@@ -80,6 +86,10 @@ export function TopBar({
   onAutoLayout,
   onFitView,
   onClearCanvas,
+  canUndo,
+  canRedo,
+  onUndo,
+  onRedo,
 }: TopBarProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const switcherRef = useRef<HTMLDivElement>(null);
@@ -301,6 +311,30 @@ export function TopBar({
           >
             <PanelLeft className="h-3.5 w-3.5" />
           </button>
+        )}
+
+        {(canUndo || canRedo) && (
+          <>
+            <span className="mx-1 h-4 w-px bg-white/[0.08]" />
+            <button
+              type="button"
+              onClick={onUndo}
+              disabled={!canUndo}
+              title="Desfazer (Ctrl+Z)"
+              className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition disabled:opacity-30 cursor-pointer"
+            >
+              <Undo2 className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onRedo}
+              disabled={!canRedo}
+              title="Refazer (Ctrl+Shift+Z)"
+              className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] transition disabled:opacity-30 cursor-pointer"
+            >
+              <Redo2 className="h-3.5 w-3.5" />
+            </button>
+          </>
         )}
 
         {hasCanvasNodes && (

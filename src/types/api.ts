@@ -322,12 +322,18 @@ export interface GitRefsResponse {
   suggestedRefs: string[];
 }
 
+export interface DeletedDiffHunkDto {
+  afterRelativeLine: number;
+  lines: string[];
+}
+
 export interface MethodDiffDto {
   methodId: string;
   changeKind: 'ADDED' | 'MODIFIED';
   addedLineCount: number;
   deletedLineCount: number;
   addedRelativeLines: number[];
+  deletedHunks?: DeletedDiffHunkDto[];
   method: MethodDetailResponse;
 }
 

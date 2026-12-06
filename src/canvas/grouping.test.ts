@@ -44,6 +44,8 @@ function makeNode(
     data: {
       method,
       isHighlighted: false,
+      isSpotlighted: false,
+      isDimmed: false,
       isCollapsed: false,
       hasChildNodes: false,
       expandedTargetIds: [],
@@ -66,6 +68,7 @@ function makeNode(
       onTraceDataFlow: () => {},
       onOpenInIde: () => {},
       onToggleCollapse: () => {},
+      onToggleSpotlight: () => {},
       onCloseNode: () => {},
       onCloseSubtree: () => {},
       onHoverNode: () => {},

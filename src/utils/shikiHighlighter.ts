@@ -1,7 +1,5 @@
 import { createHighlighterCore, type HighlighterCore, type ThemedToken } from 'shiki/core';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
-import javaLang from '@shikijs/langs/java';
-import kotlinLang from '@shikijs/langs/kotlin';
 import githubDarkDefault from '@shikijs/themes/github-dark-default';
 
 const THEME_NAME = 'github-dark-default';
@@ -9,17 +7,35 @@ const THEME_NAME = 'github-dark-default';
 export type SupportedSourceLang = 'java' | 'kotlin';
 
 let highlighterPromise: Promise<HighlighterCore> | null = null;
+const loadedLangs = new Set<SupportedSourceLang>();
 const tokenCache = new Map<string, ThemedToken[][]>();
 
 function getHighlighter(): Promise<HighlighterCore> {
   if (!highlighterPromise) {
     highlighterPromise = createHighlighterCore({
       themes: [githubDarkDefault],
-      langs: [javaLang, kotlinLang],
+      langs: [],
       engine: createJavaScriptRegexEngine(),
     });
   }
   return highlighterPromise;
+}
+
+async function ensureLanguageLoaded(
+  highlighter: HighlighterCore,
+  lang: SupportedSourceLang,
+): Promise<void> {
+  if (loadedLangs.has(lang)) {
+    return;
+  }
+  if (lang === 'kotlin') {
+    const mod = await import('@shikijs/langs/kotlin');
+    await highlighter.loadLanguage(mod.default);
+  } else {
+    const mod = await import('@shikijs/langs/java');
+    await highlighter.loadLanguage(mod.default);
+  }
+  loadedLangs.add(lang);
 }
 
 export function detectSourceLanguage(filePath?: string | null): SupportedSourceLang {
@@ -41,6 +57,7 @@ export async function tokenizeSource(
   }
 
   const highlighter = await getHighlighter();
+  await ensureLanguageLoaded(highlighter, lang);
   const { tokens } = highlighter.codeToTokens(sourceCode, {
     lang,
     theme: THEME_NAME,

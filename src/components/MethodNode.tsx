@@ -12,6 +12,8 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
   const {
     method,
     isHighlighted,
+    isSpotlighted,
+    isDimmed,
     isCollapsed,
     hasChildNodes,
     expandedTargetIds,
@@ -34,6 +36,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
     onTraceDataFlow,
     onOpenInIde,
     onToggleCollapse,
+    onToggleSpotlight,
     onCloseNode,
     onCloseSubtree,
     onHoverNode,
@@ -185,11 +188,14 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
         onHoverNode(null);
         onHoverCallLine(method.id, null);
       }}
-      className={`relative w-max min-w-[420px] max-w-[780px] rounded-lg border bg-[#101114] transition-colors ${borderClass}`}
+      className={`relative w-max min-w-[420px] max-w-[780px] rounded-lg border bg-[#101114] transition-[opacity,border-color,box-shadow] ${borderClass} ${
+        isDimmed ? 'opacity-25 hover:opacity-85' : 'opacity-100'
+      }`}
     >
       <MethodNodeHeader
         method={method}
         isCollapsed={isCollapsed}
+        isSpotlighted={isSpotlighted}
         hasChildNodes={hasChildNodes}
         hasOutgoingProjectCalls={projectCallsByLine.size > 0}
         hasClassContext={hasClassContext}
@@ -248,6 +254,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
         onTraceDataFlow={onTraceDataFlow}
         onOpenInIde={onOpenInIde}
         onToggleCollapse={onToggleCollapse}
+        onToggleSpotlight={onToggleSpotlight}
         onCloseNode={onCloseNode}
         onCloseSubtree={onCloseSubtree}
       />
@@ -279,6 +286,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
           allSourceHandleLineSet={allSourceHandleLineSet}
           expandedSet={expandedSet}
           addedDiffLineSet={addedDiffLineSet}
+          deletedDiffHunks={diffInfo?.deletedHunks ?? []}
           loadingCallId={loadingCallId}
           traceInfo={traceInfo}
           dataFlowInfo={dataFlowInfo}
