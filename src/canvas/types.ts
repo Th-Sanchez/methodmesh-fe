@@ -31,6 +31,7 @@ export interface MethodNodeData extends Record<string, unknown> {
   loadingCallId: string | null;
   loadingCallerId: string | null;
   isExpandingSubgraph: boolean;
+  isAnalyzingImpact: boolean;
   idePreference: IdePreference;
   traceInfo: NodeTraceInfo | null;
   diffInfo: NodeDiffInfo | null;
@@ -52,6 +53,7 @@ export interface MethodNodeData extends Record<string, unknown> {
   ) => void;
   onExpandCaller: (targetMethodId: string, callerMethodId: string) => void;
   onExpandAllCallers: (targetMethodId: string, callerMethodIds: string[]) => void;
+  onAnalyzeImpact: (targetMethodId: string) => void;
   onAutoExpand: (methodId: string, maxDepth: number) => void;
   onInspectType: (typeFqn: string) => void;
   onTraceDataFlow: (methodId: string, symbol: string) => void;

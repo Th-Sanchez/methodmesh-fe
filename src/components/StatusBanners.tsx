@@ -1,4 +1,4 @@
-import { AlertCircle, Bug, GitCompare, Waypoints, X } from 'lucide-react';
+import { AlertCircle, Bug, GitCompare, Radar, Waypoints, X } from 'lucide-react';
 
 export interface ActiveTraceSummary {
   exceptionHeader: string | null;
@@ -19,6 +19,13 @@ export interface ActiveDataFlowSummary {
   totalLineMatches: number;
 }
 
+export interface ActiveImpactSummary {
+  targetLabel: string;
+  affectedCallerCount: number;
+  entryPointLabels: string[];
+  truncated: boolean;
+}
+
 interface StatusBannersProps {
   apiOnline: boolean;
   bannerError: string | null;
@@ -26,12 +33,14 @@ interface StatusBannersProps {
   activeTraceSummary: ActiveTraceSummary | null;
   activeDiffSummary: ActiveDiffSummary | null;
   activeDataFlowSummary: ActiveDataFlowSummary | null;
+  activeImpactSummary: ActiveImpactSummary | null;
   onRetryConnect: () => void;
   onDismissError: () => void;
   onDismissNotice: () => void;
   onClearTraceHighlight: () => void;
   onClearGitDiff: () => void;
   onClearDataFlow: () => void;
+  onClearImpact: () => void;
 }
 
 export function StatusBanners({
@@ -41,12 +50,14 @@ export function StatusBanners({
   activeTraceSummary,
   activeDiffSummary,
   activeDataFlowSummary,
+  activeImpactSummary,
   onRetryConnect,
   onDismissError,
   onDismissNotice,
   onClearTraceHighlight,
   onClearGitDiff,
   onClearDataFlow,
+  onClearImpact,
 }: StatusBannersProps) {
   if (bannerError) {
     return (
@@ -145,6 +156,39 @@ export function StatusBanners({
           className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
         >
           Limpar fluxo de dados
+        </button>
+      </div>
+    );
+  }
+
+  if (activeImpactSummary) {
+    const preview =
+      activeImpactSummary.entryPointLabels.length > 0
+        ? activeImpactSummary.entryPointLabels.slice(0, 3).join(', ') +
+          (activeImpactSummary.entryPointLabels.length > 3
+            ? ` +${activeImpactSummary.entryPointLabels.length - 3}`
+            : '')
+        : 'nenhum entry point direto';
+    return (
+      <div className="shrink-0 border-b border-[#D08770]/30 bg-[#1A1210] px-4 py-1.5 text-[12px] text-[#E3E4E8] flex items-center justify-between gap-3 z-20">
+        <div className="flex items-center gap-2 min-w-0">
+          <Radar className="h-3.5 w-3.5 shrink-0 text-[#D08770]" />
+          <span className="font-mono text-[11.5px] text-[#F0B49E] shrink-0">
+            Blast Radius: {activeImpactSummary.targetLabel}
+          </span>
+          <span className="text-[#5C6066]">·</span>
+          <span className="font-mono text-[11px] text-[#8A8F98] truncate">
+            {activeImpactSummary.entryPointLabels.length} entry point(s) ({preview}) ·{' '}
+            {activeImpactSummary.affectedCallerCount} chamadores
+            {activeImpactSummary.truncated ? ' (truncado)' : ''}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onClearImpact}
+          className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
+        >
+          Fechar resumo
         </button>
       </div>
     );

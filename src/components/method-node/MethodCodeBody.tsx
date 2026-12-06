@@ -104,6 +104,12 @@ export function MethodCodeBody({
   for (const item of dataFlowInfo?.lines ?? []) {
     dataFlowLineMap.set(item.relativeLine, item);
   }
+  const diagnosticByLine = new Map<number, { title: string; detail: string; severity: string }>();
+  for (const diag of method.diagnostics ?? []) {
+    if (diag.relativeLine && !diagnosticByLine.has(diag.relativeLine)) {
+      diagnosticByLine.set(diag.relativeLine, diag);
+    }
+  }
 
   return (
     <div className="rounded-b-lg bg-[#0D0E11] py-2 font-mono text-[12px] leading-[22px] select-text">
@@ -123,6 +129,7 @@ export function MethodCodeBody({
         const isTraceLine = traceInfo?.relativeLine === relativeLine;
         const isDiffAddedLine = addedDiffLineSet.has(relativeLine);
         const dataFlowLine = dataFlowLineMap.get(relativeLine) ?? null;
+        const diagOnLine = diagnosticByLine.get(relativeLine) ?? null;
 
         return (
           <div
@@ -146,11 +153,13 @@ export function MethodCodeBody({
                   ? 'bg-[#38BDF8]/[0.11] shadow-[inset_2px_0_0_#38BDF8]'
                   : isDiffAddedLine
                     ? 'bg-[#46A758]/[0.1] shadow-[inset_2px_0_0_#46A758]'
-                    : hasExpandedCallOnLine
-                      ? 'bg-[#5E6AD2]/[0.07] hover:bg-[#5E6AD2]/[0.11]'
-                      : hasProjectCalls
-                        ? 'hover:bg-white/[0.03]'
-                        : 'hover:bg-white/[0.015]'
+                    : diagOnLine
+                      ? 'bg-[#E5A93B]/[0.07] shadow-[inset_2px_0_0_rgba(229,169,59,0.75)]'
+                      : hasExpandedCallOnLine
+                        ? 'bg-[#5E6AD2]/[0.07] hover:bg-[#5E6AD2]/[0.11]'
+                        : hasProjectCalls
+                          ? 'hover:bg-white/[0.03]'
+                          : 'hover:bg-white/[0.015]'
             }`}
           >
             {/* Line number gutter */}
@@ -221,6 +230,15 @@ export function MethodCodeBody({
                     );
                   })}
             </div>
+
+            {diagOnLine && !dataFlowLine && (
+              <span
+                title={`${diagOnLine.title}: ${diagOnLine.detail}`}
+                className="shrink-0 mr-1 mt-0.5 rounded border border-[#E5A93B]/35 bg-[#E5A93B]/15 px-1 font-mono text-[9px] leading-[15px] text-[#EBC275] select-none"
+              >
+                WARN
+              </span>
+            )}
 
             {dataFlowLine && (
               <span

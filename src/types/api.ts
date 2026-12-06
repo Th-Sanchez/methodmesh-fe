@@ -230,6 +230,36 @@ export interface MethodDetailResponse {
   incomingCallers: MethodSummaryDto[];
   classFields: ClassFieldDto[];
   referencedTypes: TypeSummaryDto[];
+  diagnostics?: MethodDiagnosticDto[];
+}
+
+export interface MethodDiagnosticDto {
+  code: string;
+  severity: 'WARNING' | 'INFO';
+  title: string;
+  detail: string;
+  relativeLine: number | null;
+  methodId: string;
+  className: string;
+  methodName: string;
+}
+
+export interface ProjectDiagnosticsResponse {
+  totalCount: number;
+  warningCount: number;
+  infoCount: number;
+  packageCycles: string[][];
+  diagnostics: MethodDiagnosticDto[];
+}
+
+export interface MethodImpactResponse {
+  targetMethodId: string;
+  maxDepth: number;
+  truncated: boolean;
+  affectedCallerCount: number;
+  impactedEntryPoints: MethodSummaryDto[];
+  methods: MethodDetailResponse[];
+  edges: ExpandedEdgeDto[];
 }
 
 export interface ApiErrorResponse {

@@ -6,7 +6,13 @@ import {
   type OnEdgesChange,
   type OnNodesChange,
 } from '@xyflow/react';
-import { expandMethodGraph, getMethodDetail, locateMethod, traceMethodDataFlow } from '../api/client';
+import {
+  analyzeMethodImpact,
+  expandMethodGraph,
+  getMethodDetail,
+  locateMethod,
+  traceMethodDataFlow,
+} from '../api/client';
 import { buildEdge, decorateEdgesForHover, findCallerCallMatches } from '../canvas/edges';
 import { buildGroupBackdropNodes } from '../canvas/grouping';
 import {
@@ -28,6 +34,7 @@ import type {
 import type {
   ActiveDataFlowSummary,
   ActiveDiffSummary,
+  ActiveImpactSummary,
   ActiveTraceSummary,
 } from '../components/StatusBanners';
 import type {
@@ -72,6 +79,7 @@ export function useCanvasGraph({
   const [loadingCallId, setLoadingCallId] = useState<string | null>(null);
   const [loadingCallerId, setLoadingCallerId] = useState<string | null>(null);
   const [expandingNodeId, setExpandingNodeId] = useState<string | null>(null);
+  const [analyzingImpactNodeId, setAnalyzingImpactNodeId] = useState<string | null>(null);
   const [fitViewNonce, setFitViewNonce] = useState(0);
 
   const [traceInfoByNodeId, setTraceInfoByNodeId] = useState<Record<string, NodeTraceInfo>>({});
@@ -80,6 +88,7 @@ export function useCanvasGraph({
   const [activeDiffSummary, setActiveDiffSummary] = useState<ActiveDiffSummary | null>(null);
   const [dataFlowByNodeId, setDataFlowByNodeId] = useState<Record<string, NodeDataFlowInfo>>({});
   const [activeDataFlowSummary, setActiveDataFlowSummary] = useState<ActiveDataFlowSummary | null>(null);
+  const [activeImpactSummary, setActiveImpactSummary] = useState<ActiveImpactSummary | null>(null);
 
   const nodesRef = useRef<MethodFlowNode[]>(nodes);
   nodesRef.current = nodes;
@@ -283,6 +292,7 @@ export function useCanvasGraph({
     () => {},
   );
   const autoExpandRef = useRef<(methodId: string, maxDepth: number) => void>(() => {});
+  const analyzeImpactRef = useRef<(methodId: string) => void>(() => {});
   const traceDataFlowRef = useRef<(methodId: string, symbol: string) => void>(() => {});
 
   const createFlowNode = useCallback(
@@ -299,6 +309,7 @@ export function useCanvasGraph({
         loadingCallId: null,
         loadingCallerId: null,
         isExpandingSubgraph: false,
+        isAnalyzingImpact: false,
         idePreference: idePreferenceRef.current,
         traceInfo: null,
         diffInfo: null,
@@ -310,6 +321,7 @@ export function useCanvasGraph({
           expandMultipleRef.current(src, line, tgts, cid, isAsyncEvent),
         onExpandCaller: (tgt, caller) => expandCallerRef.current(tgt, caller),
         onExpandAllCallers: (tgt, callers) => expandAllCallersRef.current(tgt, callers),
+        onAnalyzeImpact: (mid) => analyzeImpactRef.current(mid),
         onAutoExpand: (mid, depth) => autoExpandRef.current(mid, depth),
         onInspectType,
         onTraceDataFlow: (mid, sym) => traceDataFlowRef.current(mid, sym),
@@ -636,8 +648,69 @@ export function useCanvasGraph({
     setActiveDataFlowSummary(null);
   }, []);
 
+  const handleAnalyzeImpact = useCallback(
+    async (targetMethodId: string) => {
+      onError(null);
+      onNotice(null);
+      setAnalyzingImpactNodeId(targetMethodId);
+      try {
+        const result = await analyzeMethodImpact(targetMethodId, 6, 40);
+
+        const nextEdges = [...edgesRef.current];
+        for (const dto of result.edges) {
+          const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId, {
+            isAsyncEvent: Boolean(dto.isAsyncEvent),
+          });
+          if (!nextEdges.some((e) => e.id === edge.id)) {
+            nextEdges.push(edge);
+          }
+        }
+
+        const nextNodes = [...nodesRef.current];
+        for (const detail of result.methods) {
+          if (!nextNodes.some((n) => n.id === detail.id)) {
+            nextNodes.push(createFlowNode(detail, computeRootNodePosition(nextNodes)));
+          }
+        }
+
+        const laidOut = autoLayoutGraph(nextNodes, nextEdges);
+        setNodes(laidOut);
+        setEdges(nextEdges);
+        setFitViewNonce((n) => n + 1);
+        pulseNodeHighlight(targetMethodId);
+
+        const targetDetail = result.methods.find((m) => m.id === targetMethodId);
+        const targetLabel = targetDetail
+          ? `${targetDetail.className}#${targetDetail.methodName}`
+          : targetMethodId;
+        const entryPointLabels = result.impactedEntryPoints.map(
+          (ep) => ep.httpRoute ?? `${ep.className}#${ep.methodName}`,
+        );
+
+        setActiveImpactSummary({
+          targetLabel,
+          affectedCallerCount: result.affectedCallerCount,
+          entryPointLabels,
+          truncated: result.truncated,
+        });
+      } catch (err) {
+        onError(err instanceof Error ? err.message : 'Erro ao calcular Blast Radius');
+      } finally {
+        setAnalyzingImpactNodeId((current) => (current === targetMethodId ? null : current));
+      }
+    },
+    [createFlowNode, onError, onNotice, pulseNodeHighlight],
+  );
+
+  const handleClearImpact = useCallback(() => {
+    setActiveImpactSummary(null);
+  }, []);
+
   autoExpandRef.current = (mid, depth) => {
     void handleAutoExpand(mid, depth);
+  };
+  analyzeImpactRef.current = (mid) => {
+    void handleAnalyzeImpact(mid);
   };
   traceDataFlowRef.current = (mid, sym) => {
     void handleTraceDataFlow(mid, sym);
@@ -1048,6 +1121,7 @@ export function useCanvasGraph({
     setActiveDiffSummary(null);
     setDataFlowByNodeId({});
     setActiveDataFlowSummary(null);
+    setActiveImpactSummary(null);
   }, []);
 
   const handleClearCanvas = useCallback(() => {
@@ -1108,6 +1182,7 @@ export function useCanvasGraph({
           loadingCallId,
           loadingCallerId,
           isExpandingSubgraph: expandingNodeId === node.id,
+          isAnalyzingImpact: analyzingImpactNodeId === node.id,
           idePreference,
           traceInfo: traceInfoByNodeId[node.id] ?? null,
           diffInfo: diffInfoByNodeId[node.id] ?? null,
@@ -1124,6 +1199,7 @@ export function useCanvasGraph({
       loadingCallId,
       loadingCallerId,
       expandingNodeId,
+      analyzingImpactNodeId,
       idePreference,
       traceInfoByNodeId,
       diffInfoByNodeId,
@@ -1160,6 +1236,7 @@ export function useCanvasGraph({
     activeTraceSummary,
     activeDiffSummary,
     activeDataFlowSummary,
+    activeImpactSummary,
     decoratedNodes,
     allCanvasNodes,
     decoratedEdges,
@@ -1180,6 +1257,8 @@ export function useCanvasGraph({
     handleClearTraceHighlight,
     handleTraceDataFlow,
     handleClearDataFlow,
+    handleAnalyzeImpact,
+    handleClearImpact,
     handleAutoLayout,
     handleFitView,
     handleClearCanvas,

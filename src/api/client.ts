@@ -8,8 +8,10 @@ import type {
   HealthResponse,
   MethodDetailResponse,
   MethodExpandResponse,
+  MethodImpactResponse,
   MethodPathsResponse,
   MethodSearchResponse,
+  ProjectDiagnosticsResponse,
   ProjectLoadResponse,
   ProjectStatusResponse,
   RepoFlowDetailDto,
@@ -224,4 +226,21 @@ export function analyzeCanvasWithAi(request: AiAnalyzeRequest): Promise<AiAnalyz
     method: 'POST',
     body: JSON.stringify(request),
   });
+}
+
+export function analyzeMethodImpact(
+  methodId: string,
+  maxDepth = 6,
+  maxNodes = 40,
+): Promise<MethodImpactResponse> {
+  const searchParams = new URLSearchParams({
+    id: methodId,
+    maxDepth: String(maxDepth),
+    maxNodes: String(maxNodes),
+  });
+  return requestJson<MethodImpactResponse>(`/api/methods/impact?${searchParams.toString()}`);
+}
+
+export function getProjectDiagnostics(): Promise<ProjectDiagnosticsResponse> {
+  return requestJson<ProjectDiagnosticsResponse>('/api/project/diagnostics');
 }

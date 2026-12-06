@@ -1,6 +1,7 @@
 import { type FormEvent, type RefObject, useMemo, useState } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Braces,
   ChevronsRight,
@@ -8,6 +9,7 @@ import {
   Loader2,
   Minus,
   Plus,
+  Radar,
   Scissors,
   Waypoints,
   X,
@@ -96,6 +98,7 @@ interface MethodNodeHeaderProps {
   allSourceHandleLines: number[];
   loadingCallerId: string | null;
   isExpandingSubgraph: boolean;
+  isAnalyzingImpact: boolean;
   idePreference: IdePreference;
   traceInfo: NodeTraceInfo | null;
   diffInfo: NodeDiffInfo | null;
@@ -103,19 +106,24 @@ interface MethodNodeHeaderProps {
   callersOpen: boolean;
   expandMenuOpen: boolean;
   dataFlowOpen: boolean;
+  diagnosticsOpen: boolean;
   contextOpen: boolean;
   callersRef: RefObject<HTMLDivElement | null>;
   expandMenuRef: RefObject<HTMLDivElement | null>;
   dataFlowRef: RefObject<HTMLDivElement | null>;
+  diagnosticsRef: RefObject<HTMLDivElement | null>;
   onToggleCallers: () => void;
   onCloseCallers: () => void;
   onToggleExpandMenu: () => void;
   onCloseExpandMenu: () => void;
   onToggleDataFlow: () => void;
   onCloseDataFlow: () => void;
+  onToggleDiagnostics: () => void;
+  onCloseDiagnostics: () => void;
   onToggleContext: () => void;
   onExpandCaller: (targetMethodId: string, callerMethodId: string) => void;
   onExpandAllCallers: (targetMethodId: string, callerMethodIds: string[]) => void;
+  onAnalyzeImpact: (targetMethodId: string) => void;
   onAutoExpand: (methodId: string, maxDepth: number) => void;
   onInspectType: (typeFqn: string) => void;
   onTraceDataFlow: (methodId: string, symbol: string) => void;
@@ -141,6 +149,7 @@ export function MethodNodeHeader({
   allSourceHandleLines,
   loadingCallerId,
   isExpandingSubgraph,
+  isAnalyzingImpact,
   idePreference,
   traceInfo,
   diffInfo,
@@ -148,19 +157,24 @@ export function MethodNodeHeader({
   callersOpen,
   expandMenuOpen,
   dataFlowOpen,
+  diagnosticsOpen,
   contextOpen,
   callersRef,
   expandMenuRef,
   dataFlowRef,
+  diagnosticsRef,
   onToggleCallers,
   onCloseCallers,
   onToggleExpandMenu,
   onCloseExpandMenu,
   onToggleDataFlow,
   onCloseDataFlow,
+  onToggleDiagnostics,
+  onCloseDiagnostics,
   onToggleContext,
   onExpandCaller,
   onExpandAllCallers,
+  onAnalyzeImpact,
   onAutoExpand,
   onInspectType,
   onTraceDataFlow,
@@ -171,6 +185,8 @@ export function MethodNodeHeader({
 }: MethodNodeHeaderProps) {
   const incomingCallers = method.incomingCallers ?? [];
   const effectBadges = method.effectBadges ?? [];
+  const diagnostics = method.diagnostics ?? [];
+  const hasWarningDiagnostic = diagnostics.some((d) => d.severity === 'WARNING');
   const [customSymbol, setCustomSymbol] = useState('');
   const paramNames = useMemo(() => extractMethodParamNames(method), [method]);
   const fieldNames = useMemo(() => (method.classFields ?? []).map((f) => f.name).slice(0, 8), [method.classFields]);
@@ -268,6 +284,89 @@ export function MethodNodeHeader({
 
       {/* Quiet Monochrome Header Actions */}
       <div className="flex items-center gap-0.5 shrink-0 pt-0.5">
+        {/* Spring / Architecture Diagnostics Trigger */}
+        {diagnostics.length > 0 && (
+          <div ref={diagnosticsRef} className="relative">
+            <button
+              type="button"
+              title={`${diagnostics.length} alerta(s) arquiteturais / Spring — clique para ver detalhes`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleDiagnostics();
+              }}
+              className={`nodrag mr-1 h-6 inline-flex items-center gap-1 rounded border px-1.5 font-mono text-[10.5px] tabular-nums transition cursor-pointer ${
+                hasWarningDiagnostic
+                  ? diagnosticsOpen
+                    ? 'border-[#E5A93B]/70 bg-[#E5A93B]/20 text-[#F5D28A]'
+                    : 'border-[#E5A93B]/40 bg-[#E5A93B]/10 text-[#EBC275] hover:border-[#E5A93B]/65'
+                  : diagnosticsOpen
+                    ? 'border-[#5E6AD2]/60 bg-[#5E6AD2]/20 text-[#C4C8FA]'
+                    : 'border-[#5E6AD2]/35 bg-[#5E6AD2]/10 text-[#A8AEF9] hover:border-[#5E6AD2]/60'
+              }`}
+            >
+              <AlertTriangle className="h-2.5 w-2.5 shrink-0" />
+              <span>{diagnostics.length}</span>
+            </button>
+
+            {diagnosticsOpen && (
+              <div className="nodrag nowheel absolute right-0 top-full z-50 mt-1.5 w-80 rounded-lg border border-white/[0.1] bg-[#16171B] shadow-[0_18px_48px_rgba(0,0,0,0.8)] overflow-hidden font-sans">
+                <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-1.5">
+                  <span className="text-[11px] font-medium text-[#EBC275]">
+                    Alertas Arquiteturais ({diagnostics.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onCloseDiagnostics}
+                    className="rounded p-0.5 text-[#5C6066] hover:text-[#F7F8F8] hover:bg-white/[0.06] cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+                <div className="max-h-64 overflow-y-auto divide-y divide-white/[0.06]">
+                  {diagnostics.map((diag, idx) => (
+                    <div key={`${diag.code}-${diag.relativeLine ?? idx}-${idx}`} className="px-3 py-2 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`text-[11.5px] font-medium ${
+                            diag.severity === 'WARNING' ? 'text-[#EBC275]' : 'text-[#A8AEF9]'
+                          }`}
+                        >
+                          {diag.title}
+                        </span>
+                        {diag.relativeLine && (
+                          <span className="font-mono text-[10px] text-[#6E727B] shrink-0 tabular-nums">
+                            L{method.startLine + diag.relativeLine - 1}
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[11px] leading-snug text-[#9A9FA9]">{diag.detail}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {incomingCallers.length > 0 && (
+          <button
+            type="button"
+            disabled={isAnalyzingImpact}
+            title="Blast Radius — traçar todos os Entry Points e chamadores reversos que chegam neste método"
+            onClick={(e) => {
+              e.stopPropagation();
+              onAnalyzeImpact(method.id);
+            }}
+            className="nodrag rounded p-1 text-[#6E727B] hover:bg-[#D08770]/15 hover:text-[#F0B49E] transition cursor-pointer disabled:opacity-50"
+          >
+            {isAnalyzingImpact ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-[#D08770]" />
+            ) : (
+              <Radar className="h-3.5 w-3.5" />
+            )}
+          </button>
+        )}
+
         {incomingCallers.length > 0 && (
           <div ref={callersRef} className="relative">
             <button

@@ -18,6 +18,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
     loadingCallId,
     loadingCallerId,
     isExpandingSubgraph,
+    isAnalyzingImpact,
     idePreference,
     traceInfo,
     diffInfo,
@@ -27,6 +28,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
     onExpandMultipleTargets,
     onExpandCaller,
     onExpandAllCallers,
+    onAnalyzeImpact,
     onAutoExpand,
     onInspectType,
     onTraceDataFlow,
@@ -44,12 +46,14 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
   const [callersOpen, setCallersOpen] = useState(false);
   const [expandMenuOpen, setExpandMenuOpen] = useState(false);
   const [dataFlowOpen, setDataFlowOpen] = useState(false);
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
 
   const pickerRef = useRef<HTMLDivElement>(null);
   const callersRef = useRef<HTMLDivElement>(null);
   const expandMenuRef = useRef<HTMLDivElement>(null);
   const dataFlowRef = useRef<HTMLDivElement>(null);
+  const diagnosticsRef = useRef<HTMLDivElement>(null);
 
   const rawLines = useMemo(() => method.sourceCode.split('\n'), [method.sourceCode]);
   const expandedSet = useMemo(() => new Set(expandedTargetIds), [expandedTargetIds]);
@@ -118,7 +122,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
   ]);
 
   useEffect(() => {
-    if (!activeMultiCall && !callersOpen && !expandMenuOpen && !dataFlowOpen) {
+    if (!activeMultiCall && !callersOpen && !expandMenuOpen && !dataFlowOpen && !diagnosticsOpen) {
       return;
     }
     const handleOutside = (event: MouseEvent) => {
@@ -135,10 +139,13 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
       if (dataFlowOpen && dataFlowRef.current && !dataFlowRef.current.contains(target)) {
         setDataFlowOpen(false);
       }
+      if (diagnosticsOpen && diagnosticsRef.current && !diagnosticsRef.current.contains(target)) {
+        setDiagnosticsOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
-  }, [activeMultiCall, callersOpen, expandMenuOpen, dataFlowOpen]);
+  }, [activeMultiCall, callersOpen, expandMenuOpen, dataFlowOpen, diagnosticsOpen]);
 
   const handleCallClick = (call: OutgoingCallDto) => {
     const isAsyncEvent = call.resolutionKind === 'EVENT_LISTENER';
@@ -190,6 +197,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
         allSourceHandleLines={allSourceHandleLines}
         loadingCallerId={loadingCallerId}
         isExpandingSubgraph={isExpandingSubgraph}
+        isAnalyzingImpact={isAnalyzingImpact}
         idePreference={idePreference}
         traceInfo={traceInfo}
         diffInfo={diffInfo}
@@ -197,31 +205,44 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
         callersOpen={callersOpen}
         expandMenuOpen={expandMenuOpen}
         dataFlowOpen={dataFlowOpen}
+        diagnosticsOpen={diagnosticsOpen}
         contextOpen={contextOpen}
         callersRef={callersRef}
         expandMenuRef={expandMenuRef}
         dataFlowRef={dataFlowRef}
+        diagnosticsRef={diagnosticsRef}
         onToggleCallers={() => {
           setExpandMenuOpen(false);
           setDataFlowOpen(false);
+          setDiagnosticsOpen(false);
           setCallersOpen((prev) => !prev);
         }}
         onCloseCallers={() => setCallersOpen(false)}
         onToggleExpandMenu={() => {
           setCallersOpen(false);
           setDataFlowOpen(false);
+          setDiagnosticsOpen(false);
           setExpandMenuOpen((prev) => !prev);
         }}
         onCloseExpandMenu={() => setExpandMenuOpen(false)}
         onToggleDataFlow={() => {
           setCallersOpen(false);
           setExpandMenuOpen(false);
+          setDiagnosticsOpen(false);
           setDataFlowOpen((prev) => !prev);
         }}
         onCloseDataFlow={() => setDataFlowOpen(false)}
+        onToggleDiagnostics={() => {
+          setCallersOpen(false);
+          setExpandMenuOpen(false);
+          setDataFlowOpen(false);
+          setDiagnosticsOpen((prev) => !prev);
+        }}
+        onCloseDiagnostics={() => setDiagnosticsOpen(false)}
         onToggleContext={() => setContextOpen((prev) => !prev)}
         onExpandCaller={onExpandCaller}
         onExpandAllCallers={onExpandAllCallers}
+        onAnalyzeImpact={onAnalyzeImpact}
         onAutoExpand={onAutoExpand}
         onInspectType={onInspectType}
         onTraceDataFlow={onTraceDataFlow}

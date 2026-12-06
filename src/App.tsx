@@ -156,12 +156,14 @@ export function App() {
         activeTraceSummary={canvas.activeTraceSummary}
         activeDiffSummary={canvas.activeDiffSummary}
         activeDataFlowSummary={canvas.activeDataFlowSummary}
+        activeImpactSummary={canvas.activeImpactSummary}
         onRetryConnect={() => void workspace.hydrateFromBackend()}
         onDismissError={() => setBannerError(null)}
         onDismissNotice={() => setBannerNotice(null)}
         onClearTraceHighlight={canvas.handleClearTraceHighlight}
         onClearGitDiff={canvas.handleClearGitDiff}
         onClearDataFlow={canvas.handleClearDataFlow}
+        onClearImpact={canvas.handleClearImpact}
       />
 
       <div className="flex-1 flex min-h-0 relative">
