@@ -147,13 +147,26 @@ export function useProjectWorkspace({
     void hydrateFromBackend();
   }, [hydrateFromBackend]);
 
-  // Bidirectional JCEF IDE bridge: allow IntelliJ to open any file:line on the canvas
+  // Bidirectional IDE bridge: IntelliJ JCEF (window.__methodMeshOpenAt) & VS Code Webview (postMessage)
   useEffect(() => {
     window.__methodMeshOpenAt = (filePath: string, line: number) => {
       void openAtLocation(filePath, line);
     };
+    const handlePostMessage = (event: MessageEvent) => {
+      const payload = event.data as { type?: string; filePath?: string; line?: number } | null;
+      if (
+        payload &&
+        payload.type === 'methodmesh:openAt' &&
+        typeof payload.filePath === 'string' &&
+        typeof payload.line === 'number'
+      ) {
+        void openAtLocation(payload.filePath, payload.line);
+      }
+    };
+    window.addEventListener('message', handlePostMessage);
     return () => {
       delete window.__methodMeshOpenAt;
+      window.removeEventListener('message', handlePostMessage);
     };
   }, [openAtLocation]);
 

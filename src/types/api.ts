@@ -158,6 +158,54 @@ export interface RepoFlowDetailDto extends RepoFlowSummaryDto {
   content: string;
 }
 
+export type DataFlowRole =
+  | 'DECLARED'
+  | 'READ'
+  | 'WRITTEN'
+  | 'TRANSFORMED'
+  | 'PASSED'
+  | 'RETURNED';
+
+export interface DataFlowLineDto {
+  relativeLine: number;
+  role: DataFlowRole;
+  symbol: string;
+}
+
+export interface MethodDataFlowDto {
+  methodId: string;
+  trackedSymbols: string[];
+  lines: DataFlowLineDto[];
+}
+
+export interface DataFlowResponse {
+  rootMethodId: string;
+  rootSymbol: string;
+  nodeCount: number;
+  totalLineMatches: number;
+  nodes: MethodDataFlowDto[];
+}
+
+export type AiAnalyzeMode = 'FLOW_SUMMARY' | 'PR_DIFF' | 'STACKTRACE' | 'CUSTOM';
+
+export interface AiAnalyzeRequest {
+  mode: AiAnalyzeMode;
+  methodIds: string[];
+  question?: string;
+  extraContext?: string;
+  apiUrl?: string;
+  apiKey?: string;
+  model?: string;
+}
+
+export interface AiAnalyzeResponse {
+  mode: string;
+  provider: string;
+  model: string;
+  markdown: string;
+  usedExternalLlm: boolean;
+}
+
 export interface MethodDetailResponse {
   id: string;
   declaringTypeFqn: string;

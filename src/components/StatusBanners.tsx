@@ -1,4 +1,4 @@
-import { AlertCircle, Bug, GitCompare, X } from 'lucide-react';
+import { AlertCircle, Bug, GitCompare, Waypoints, X } from 'lucide-react';
 
 export interface ActiveTraceSummary {
   exceptionHeader: string | null;
@@ -13,17 +13,25 @@ export interface ActiveDiffSummary {
   changedFileCount: number;
 }
 
+export interface ActiveDataFlowSummary {
+  rootSymbol: string;
+  nodeCount: number;
+  totalLineMatches: number;
+}
+
 interface StatusBannersProps {
   apiOnline: boolean;
   bannerError: string | null;
   bannerNotice: string | null;
   activeTraceSummary: ActiveTraceSummary | null;
   activeDiffSummary: ActiveDiffSummary | null;
+  activeDataFlowSummary: ActiveDataFlowSummary | null;
   onRetryConnect: () => void;
   onDismissError: () => void;
   onDismissNotice: () => void;
   onClearTraceHighlight: () => void;
   onClearGitDiff: () => void;
+  onClearDataFlow: () => void;
 }
 
 export function StatusBanners({
@@ -32,11 +40,13 @@ export function StatusBanners({
   bannerNotice,
   activeTraceSummary,
   activeDiffSummary,
+  activeDataFlowSummary,
   onRetryConnect,
   onDismissError,
   onDismissNotice,
   onClearTraceHighlight,
   onClearGitDiff,
+  onClearDataFlow,
 }: StatusBannersProps) {
   if (bannerError) {
     return (
@@ -111,6 +121,30 @@ export function StatusBanners({
           className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
         >
           Limpar diff
+        </button>
+      </div>
+    );
+  }
+
+  if (activeDataFlowSummary) {
+    return (
+      <div className="shrink-0 border-b border-[#38BDF8]/25 bg-[#0E151B] px-4 py-1.5 text-[12px] text-[#E3E4E8] flex items-center justify-between gap-3 z-20">
+        <div className="flex items-center gap-2 min-w-0">
+          <Waypoints className="h-3.5 w-3.5 shrink-0 text-[#38BDF8]" />
+          <span className="font-mono text-[11.5px] text-[#7DD3FC] truncate">
+            Data Flow: {activeDataFlowSummary.rootSymbol}
+          </span>
+          <span className="text-[#5C6066]">·</span>
+          <span className="font-mono text-[11px] text-[#8A8F98] shrink-0 tabular-nums">
+            {activeDataFlowSummary.nodeCount} nós · {activeDataFlowSummary.totalLineMatches} linhas
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={onClearDataFlow}
+          className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
+        >
+          Limpar fluxo de dados
         </button>
       </div>
     );

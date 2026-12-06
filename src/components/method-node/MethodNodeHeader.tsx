@@ -1,4 +1,4 @@
-import type { RefObject } from 'react';
+import { type FormEvent, type RefObject, useMemo, useState } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import {
   ArrowLeft,
@@ -9,12 +9,82 @@ import {
   Minus,
   Plus,
   Scissors,
+  Waypoints,
   X,
 } from 'lucide-react';
-import type { NodeDiffInfo, NodeTraceInfo } from '../../canvas/types';
+import type { NodeDataFlowInfo, NodeDiffInfo, NodeTraceInfo } from '../../canvas/types';
 import type { MethodDetailResponse } from '../../types/api';
 import type { IdePreference } from '../../utils/ideLinks';
 import { getEffectBadgeClasses, getTypeRoleMeta, shortenPackage } from '../../utils/typeBadges';
+
+function extractMethodParamNames(method: MethodDetailResponse): string[] {
+  const isKotlin = method.filePath.toLowerCase().endsWith('.kt');
+  const lines = method.sourceCode.split('\n');
+  let header = '';
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('@') && !trimmed.includes(`${method.methodName}(`) && !trimmed.includes('fun ')) {
+      continue;
+    }
+    header += `${line} `;
+    if (line.includes('{') || line.includes(';') || (isKotlin && line.includes('='))) {
+      break;
+    }
+  }
+  const idx = header.indexOf(`${method.methodName}(`);
+  const open = idx >= 0 ? header.indexOf('(', idx) : header.indexOf('(');
+  if (open < 0) return [];
+  let depth = 0;
+  let inside = '';
+  for (let i = open; i < header.length; i++) {
+    if (header[i] === '(') depth++;
+    else if (header[i] === ')') {
+      depth--;
+      if (depth === 0) {
+        inside = header.slice(open + 1, i);
+        break;
+      }
+    }
+  }
+  if (!inside.trim()) return [];
+  const params: string[] = [];
+  let pDepth = 0;
+  let aDepth = 0;
+  let start = 0;
+  const parts: string[] = [];
+  for (let i = 0; i < inside.length; i++) {
+    const ch = inside[i];
+    if (ch === '(') pDepth++;
+    else if (ch === ')') pDepth = Math.max(0, pDepth - 1);
+    else if (ch === '<') aDepth++;
+    else if (ch === '>') aDepth = Math.max(0, aDepth - 1);
+    else if (ch === ',' && pDepth === 0 && aDepth === 0) {
+      parts.push(inside.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(inside.slice(start));
+
+  for (const raw of parts) {
+    const cleaned = raw.trim().replace(/^@\w+(?:\([^)]*\))?\s*/g, '').trim();
+    if (!cleaned) continue;
+    if (isKotlin) {
+      const colon = cleaned.indexOf(':');
+      if (colon > 0) {
+        const left = cleaned.slice(0, colon).trim().split(/\s+/);
+        const name = left[left.length - 1];
+        if (name) params.push(name);
+      }
+    } else {
+      const tokens = cleaned.split(/\s+/);
+      if (tokens.length >= 2) {
+        const name = tokens[tokens.length - 1].replace(/\[\]$/, '');
+        if (name) params.push(name);
+      }
+    }
+  }
+  return params;
+}
 
 interface MethodNodeHeaderProps {
   method: MethodDetailResponse;
@@ -29,20 +99,26 @@ interface MethodNodeHeaderProps {
   idePreference: IdePreference;
   traceInfo: NodeTraceInfo | null;
   diffInfo: NodeDiffInfo | null;
+  dataFlowInfo: NodeDataFlowInfo | null;
   callersOpen: boolean;
   expandMenuOpen: boolean;
+  dataFlowOpen: boolean;
   contextOpen: boolean;
   callersRef: RefObject<HTMLDivElement | null>;
   expandMenuRef: RefObject<HTMLDivElement | null>;
+  dataFlowRef: RefObject<HTMLDivElement | null>;
   onToggleCallers: () => void;
   onCloseCallers: () => void;
   onToggleExpandMenu: () => void;
   onCloseExpandMenu: () => void;
+  onToggleDataFlow: () => void;
+  onCloseDataFlow: () => void;
   onToggleContext: () => void;
   onExpandCaller: (targetMethodId: string, callerMethodId: string) => void;
   onExpandAllCallers: (targetMethodId: string, callerMethodIds: string[]) => void;
   onAutoExpand: (methodId: string, maxDepth: number) => void;
   onInspectType: (typeFqn: string) => void;
+  onTraceDataFlow: (methodId: string, symbol: string) => void;
   onOpenInIde: (filePath: string, line: number) => void;
   onToggleCollapse: (methodId: string) => void;
   onCloseNode: (methodId: string) => void;
@@ -68,20 +144,26 @@ export function MethodNodeHeader({
   idePreference,
   traceInfo,
   diffInfo,
+  dataFlowInfo,
   callersOpen,
   expandMenuOpen,
+  dataFlowOpen,
   contextOpen,
   callersRef,
   expandMenuRef,
+  dataFlowRef,
   onToggleCallers,
   onCloseCallers,
   onToggleExpandMenu,
   onCloseExpandMenu,
+  onToggleDataFlow,
+  onCloseDataFlow,
   onToggleContext,
   onExpandCaller,
   onExpandAllCallers,
   onAutoExpand,
   onInspectType,
+  onTraceDataFlow,
   onOpenInIde,
   onToggleCollapse,
   onCloseNode,
@@ -89,7 +171,19 @@ export function MethodNodeHeader({
 }: MethodNodeHeaderProps) {
   const incomingCallers = method.incomingCallers ?? [];
   const effectBadges = method.effectBadges ?? [];
+  const [customSymbol, setCustomSymbol] = useState('');
+  const paramNames = useMemo(() => extractMethodParamNames(method), [method]);
+  const fieldNames = useMemo(() => (method.classFields ?? []).map((f) => f.name).slice(0, 8), [method.classFields]);
   const role = getTypeRoleMeta(method.typeKind, method.typeAnnotations);
+
+  const handleCustomFlowSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    const sym = customSymbol.trim();
+    if (!sym) return;
+    onTraceDataFlow(method.id, sym);
+    setCustomSymbol('');
+    onCloseDataFlow();
+  };
   const subtitle = method.httpRoute
     ? `${method.httpRoute} · L${method.startLine}–${method.endLine}`
     : `${method.declaringTypeFqn} · L${method.startLine}–${method.endLine}`;
@@ -316,6 +410,107 @@ export function MethodNodeHeader({
             )}
           </div>
         )}
+
+        {/* Data Flow Symbol Picker */}
+        <div ref={dataFlowRef} className="relative">
+          <button
+            type="button"
+            title="Rastrear Fluxo de Dados (Data Flow) de um parâmetro ou variável"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleDataFlow();
+            }}
+            className={`nodrag rounded p-1 transition cursor-pointer ${
+              dataFlowOpen || dataFlowInfo
+                ? 'bg-[#38BDF8]/15 text-[#7DD3FC]'
+                : 'text-[#6E727B] hover:bg-white/[0.06] hover:text-[#F7F8F8]'
+            }`}
+          >
+            <Waypoints className="h-3.5 w-3.5" />
+          </button>
+
+          {dataFlowOpen && (
+            <div className="nodrag nowheel absolute right-0 top-full z-50 mt-1.5 w-60 rounded-lg border border-white/[0.1] bg-[#16171B] shadow-[0_18px_48px_rgba(0,0,0,0.78)] overflow-hidden font-sans">
+              <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-1.5">
+                <span className="text-[11px] font-medium text-[#8A8F98]">
+                  Data Flow (rastrear símbolo)
+                </span>
+                <button
+                  type="button"
+                  onClick={onCloseDataFlow}
+                  className="rounded p-0.5 text-[#5C6066] hover:text-[#F7F8F8] hover:bg-white/[0.06] cursor-pointer"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </div>
+
+              <div className="p-2.5 space-y-2">
+                {paramNames.length > 0 && (
+                  <div>
+                    <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#5C6066] mb-1">
+                      Parâmetros
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {paramNames.map((param) => (
+                        <button
+                          key={param}
+                          type="button"
+                          onClick={() => {
+                            onTraceDataFlow(method.id, param);
+                            onCloseDataFlow();
+                          }}
+                          className="rounded border border-[#38BDF8]/30 bg-[#38BDF8]/10 px-2 py-0.5 font-mono text-[11px] text-[#7DD3FC] hover:bg-[#38BDF8]/20 transition cursor-pointer"
+                        >
+                          {param}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {fieldNames.length > 0 && (
+                  <div>
+                    <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-[#5C6066] mb-1">
+                      Campos da classe
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {fieldNames.map((field) => (
+                        <button
+                          key={field}
+                          type="button"
+                          onClick={() => {
+                            onTraceDataFlow(method.id, field);
+                            onCloseDataFlow();
+                          }}
+                          className="rounded border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 font-mono text-[11px] text-[#C8CBD0] hover:border-[#38BDF8]/40 hover:text-[#7DD3FC] transition cursor-pointer"
+                        >
+                          {field}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <form onSubmit={handleCustomFlowSubmit} className="flex items-center gap-1 pt-1 border-t border-white/[0.06]">
+                  <input
+                    type="text"
+                    value={customSymbol}
+                    onChange={(e) => setCustomSymbol(e.target.value)}
+                    placeholder="Variável local..."
+                    className="flex-1 min-w-0 h-6 rounded border border-white/[0.09] bg-[#0D0E11] px-2 font-mono text-[11px] text-[#F7F8F8] placeholder:text-[#52555E] focus:border-[#38BDF8] focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!customSymbol.trim()}
+                    className="h-6 rounded bg-[#38BDF8]/20 px-2 text-[10.5px] font-medium text-[#7DD3FC] hover:bg-[#38BDF8]/30 disabled:opacity-40 transition cursor-pointer"
+                  >
+                    Ir
+                  </button>
+                </form>
+              </div>
+            </div>
+          )}
+        </div>
 
         <button
           type="button"

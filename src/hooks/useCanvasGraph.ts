@@ -6,7 +6,7 @@ import {
   type OnEdgesChange,
   type OnNodesChange,
 } from '@xyflow/react';
-import { expandMethodGraph, getMethodDetail, locateMethod } from '../api/client';
+import { expandMethodGraph, getMethodDetail, locateMethod, traceMethodDataFlow } from '../api/client';
 import { buildEdge, decorateEdgesForHover, findCallerCallMatches } from '../canvas/edges';
 import { buildGroupBackdropNodes } from '../canvas/grouping';
 import {
@@ -20,11 +20,16 @@ import type {
   CanvasFlowNode,
   MethodFlowEdge,
   MethodFlowNode,
+  NodeDataFlowInfo,
   NodeDiffInfo,
   NodeTraceInfo,
   NoteFlowNode,
 } from '../canvas/types';
-import type { ActiveDiffSummary, ActiveTraceSummary } from '../components/StatusBanners';
+import type {
+  ActiveDataFlowSummary,
+  ActiveDiffSummary,
+  ActiveTraceSummary,
+} from '../components/StatusBanners';
 import type {
   GitDiffResponse,
   MethodDetailResponse,
@@ -73,6 +78,8 @@ export function useCanvasGraph({
   const [activeTraceSummary, setActiveTraceSummary] = useState<ActiveTraceSummary | null>(null);
   const [diffInfoByNodeId, setDiffInfoByNodeId] = useState<Record<string, NodeDiffInfo>>({});
   const [activeDiffSummary, setActiveDiffSummary] = useState<ActiveDiffSummary | null>(null);
+  const [dataFlowByNodeId, setDataFlowByNodeId] = useState<Record<string, NodeDataFlowInfo>>({});
+  const [activeDataFlowSummary, setActiveDataFlowSummary] = useState<ActiveDataFlowSummary | null>(null);
 
   const nodesRef = useRef<MethodFlowNode[]>(nodes);
   nodesRef.current = nodes;
@@ -276,6 +283,7 @@ export function useCanvasGraph({
     () => {},
   );
   const autoExpandRef = useRef<(methodId: string, maxDepth: number) => void>(() => {});
+  const traceDataFlowRef = useRef<(methodId: string, symbol: string) => void>(() => {});
 
   const createFlowNode = useCallback(
     (method: MethodDetailResponse, position: { x: number; y: number }): MethodFlowNode => ({
@@ -294,6 +302,7 @@ export function useCanvasGraph({
         idePreference: idePreferenceRef.current,
         traceInfo: null,
         diffInfo: null,
+        dataFlowInfo: null,
         extraSourceHandleLines: [],
         onExpandTarget: (src, line, tgt, cid, isAsyncEvent) =>
           expandTargetRef.current(src, line, tgt, cid, isAsyncEvent),
@@ -303,6 +312,7 @@ export function useCanvasGraph({
         onExpandAllCallers: (tgt, callers) => expandAllCallersRef.current(tgt, callers),
         onAutoExpand: (mid, depth) => autoExpandRef.current(mid, depth),
         onInspectType,
+        onTraceDataFlow: (mid, sym) => traceDataFlowRef.current(mid, sym),
         onOpenInIde,
         onToggleCollapse: handleToggleCollapse,
         onCloseNode: handleCloseNode,
@@ -595,8 +605,42 @@ export function useCanvasGraph({
   expandAllCallersRef.current = (tgt, callers) => {
     void handleExpandAllCallers(tgt, callers);
   };
+  const handleTraceDataFlow = useCallback(
+    async (methodId: string, symbol: string) => {
+      onError(null);
+      try {
+        const openIds = nodesRef.current.map((n) => n.id);
+        const result = await traceMethodDataFlow(methodId, symbol, openIds);
+        const nextMap: Record<string, NodeDataFlowInfo> = {};
+        for (const item of result.nodes) {
+          nextMap[item.methodId] = {
+            trackedSymbols: item.trackedSymbols,
+            lines: item.lines,
+          };
+        }
+        setDataFlowByNodeId(nextMap);
+        setActiveDataFlowSummary({
+          rootSymbol: result.rootSymbol,
+          nodeCount: result.nodeCount,
+          totalLineMatches: result.totalLineMatches,
+        });
+      } catch (err) {
+        onError(err instanceof Error ? err.message : 'Erro ao rastrear fluxo de dados');
+      }
+    },
+    [onError],
+  );
+
+  const handleClearDataFlow = useCallback(() => {
+    setDataFlowByNodeId({});
+    setActiveDataFlowSummary(null);
+  }, []);
+
   autoExpandRef.current = (mid, depth) => {
     void handleAutoExpand(mid, depth);
+  };
+  traceDataFlowRef.current = (mid, sym) => {
+    void handleTraceDataFlow(mid, sym);
   };
 
   const restoreCanvasSnapshot = useCallback(
@@ -1002,6 +1046,8 @@ export function useCanvasGraph({
     setActiveTraceSummary(null);
     setDiffInfoByNodeId({});
     setActiveDiffSummary(null);
+    setDataFlowByNodeId({});
+    setActiveDataFlowSummary(null);
   }, []);
 
   const handleClearCanvas = useCallback(() => {
@@ -1065,6 +1111,7 @@ export function useCanvasGraph({
           idePreference,
           traceInfo: traceInfoByNodeId[node.id] ?? null,
           diffInfo: diffInfoByNodeId[node.id] ?? null,
+          dataFlowInfo: dataFlowByNodeId[node.id] ?? null,
           extraSourceHandleLines: extraHandleLinesByNode.get(node.id) ?? [],
         },
       })),
@@ -1080,6 +1127,7 @@ export function useCanvasGraph({
       idePreference,
       traceInfoByNodeId,
       diffInfoByNodeId,
+      dataFlowByNodeId,
       extraHandleLinesByNode,
     ],
   );
@@ -1111,6 +1159,7 @@ export function useCanvasGraph({
     fitViewNonce,
     activeTraceSummary,
     activeDiffSummary,
+    activeDataFlowSummary,
     decoratedNodes,
     allCanvasNodes,
     decoratedEdges,
@@ -1129,6 +1178,8 @@ export function useCanvasGraph({
     handleClearGitDiff,
     handleApplyStacktrace,
     handleClearTraceHighlight,
+    handleTraceDataFlow,
+    handleClearDataFlow,
     handleAutoLayout,
     handleFitView,
     handleClearCanvas,

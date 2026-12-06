@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Route,
   Search,
+  Sparkles,
   StickyNote,
   Trash2,
 } from 'lucide-react';
@@ -42,6 +43,7 @@ interface TopBarProps {
   onOpenPathFinder: () => void;
   onOpenGitDiff: () => void;
   onOpenExport: () => void;
+  onOpenAi: () => void;
   hasActiveGitDiff: boolean;
   onAddNote: () => void;
   onCycleGroupBy: () => void;
@@ -71,6 +73,7 @@ export function TopBar({
   onOpenPathFinder,
   onOpenGitDiff,
   onOpenExport,
+  onOpenAi,
   hasActiveGitDiff,
   onAddNote,
   onCycleGroupBy,
@@ -420,6 +423,16 @@ export function TopBar({
             >
               <Bug className="h-3.5 w-3.5" />
               <span className="hidden lg:inline">Trace</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenAi}
+              title="Assistente IA: explicar fluxo, revisar PR diff ou diagnosticar stacktrace"
+              className="h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] text-[#A8AEF9] hover:text-[#F7F8F8] hover:bg-[#5E6AD2]/15 transition cursor-pointer"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">IA</span>
             </button>
 
             <button

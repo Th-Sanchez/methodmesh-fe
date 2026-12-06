@@ -2,10 +2,27 @@ import type { RefObject } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import type { ThemedToken } from 'shiki/core';
 import { Loader2 } from 'lucide-react';
-import type { NodeTraceInfo } from '../../canvas/types';
-import type { MethodDetailResponse, OutgoingCallDto } from '../../types/api';
+import type { NodeDataFlowInfo, NodeTraceInfo } from '../../canvas/types';
+import type { DataFlowLineDto, DataFlowRole, MethodDetailResponse, OutgoingCallDto } from '../../types/api';
 import { buildLineSegments } from '../../utils/lineSegments';
 import { MultiTargetPopover } from './MultiTargetPopover';
+
+function getDataFlowRoleShort(role: DataFlowRole): string {
+  switch (role) {
+    case 'DECLARED':
+      return 'DECL';
+    case 'WRITTEN':
+      return 'WRITE';
+    case 'TRANSFORMED':
+      return 'XFORM';
+    case 'PASSED':
+      return 'PASS';
+    case 'RETURNED':
+      return 'RET';
+    default:
+      return 'READ';
+  }
+}
 
 function getCallTooltip(call: OutgoingCallDto): string {
   const first = call.resolvedTargets[0];
@@ -42,6 +59,7 @@ interface MethodCodeBodyProps {
   addedDiffLineSet: Set<number>;
   loadingCallId: string | null;
   traceInfo: NodeTraceInfo | null;
+  dataFlowInfo: NodeDataFlowInfo | null;
   activeMultiCall: OutgoingCallDto | null;
   pickerRef: RefObject<HTMLDivElement | null>;
   onCallClick: (call: OutgoingCallDto) => void;
@@ -73,6 +91,7 @@ export function MethodCodeBody({
   addedDiffLineSet,
   loadingCallId,
   traceInfo,
+  dataFlowInfo,
   activeMultiCall,
   pickerRef,
   onCallClick,
@@ -81,6 +100,11 @@ export function MethodCodeBody({
   onExpandMultipleTargets,
   onHoverCallLine,
 }: MethodCodeBodyProps) {
+  const dataFlowLineMap = new Map<number, DataFlowLineDto>();
+  for (const item of dataFlowInfo?.lines ?? []) {
+    dataFlowLineMap.set(item.relativeLine, item);
+  }
+
   return (
     <div className="rounded-b-lg bg-[#0D0E11] py-2 font-mono text-[12px] leading-[22px] select-text">
       {rawLines.map((rawLine, lineIdx) => {
@@ -98,6 +122,7 @@ export function MethodCodeBody({
         const isPickerOnThisLine = activeMultiCall?.relativeLine === relativeLine;
         const isTraceLine = traceInfo?.relativeLine === relativeLine;
         const isDiffAddedLine = addedDiffLineSet.has(relativeLine);
+        const dataFlowLine = dataFlowLineMap.get(relativeLine) ?? null;
 
         return (
           <div
@@ -117,13 +142,15 @@ export function MethodCodeBody({
                 ? traceInfo?.isOriginFrame
                   ? 'bg-[#E5484D]/[0.16] shadow-[inset_2px_0_0_#E5484D]'
                   : 'bg-[#E5484D]/[0.09] shadow-[inset_2px_0_0_rgba(229,72,77,0.65)]'
-                : isDiffAddedLine
-                  ? 'bg-[#46A758]/[0.1] shadow-[inset_2px_0_0_#46A758]'
-                  : hasExpandedCallOnLine
-                    ? 'bg-[#5E6AD2]/[0.07] hover:bg-[#5E6AD2]/[0.11]'
-                    : hasProjectCalls
-                      ? 'hover:bg-white/[0.03]'
-                      : 'hover:bg-white/[0.015]'
+                : dataFlowLine
+                  ? 'bg-[#38BDF8]/[0.11] shadow-[inset_2px_0_0_#38BDF8]'
+                  : isDiffAddedLine
+                    ? 'bg-[#46A758]/[0.1] shadow-[inset_2px_0_0_#46A758]'
+                    : hasExpandedCallOnLine
+                      ? 'bg-[#5E6AD2]/[0.07] hover:bg-[#5E6AD2]/[0.11]'
+                      : hasProjectCalls
+                        ? 'hover:bg-white/[0.03]'
+                        : 'hover:bg-white/[0.015]'
             }`}
           >
             {/* Line number gutter */}
@@ -131,9 +158,11 @@ export function MethodCodeBody({
               className={`w-11 shrink-0 select-none pr-3 text-right text-[11px] tabular-nums ${
                 isTraceLine
                   ? 'text-[#F2B8B5] font-medium'
-                  : isDiffAddedLine
-                    ? 'text-[#7AD08A] font-medium'
-                    : 'text-[#464952]'
+                  : dataFlowLine
+                    ? 'text-[#7DD3FC] font-medium'
+                    : isDiffAddedLine
+                      ? 'text-[#7AD08A] font-medium'
+                      : 'text-[#464952]'
               }`}
             >
               {isDiffAddedLine ? `+${fileLineNumber}` : fileLineNumber}
@@ -192,6 +221,15 @@ export function MethodCodeBody({
                     );
                   })}
             </div>
+
+            {dataFlowLine && (
+              <span
+                title={`Data Flow: ${dataFlowLine.symbol} (${dataFlowLine.role})`}
+                className="shrink-0 mr-1 mt-0.5 rounded border border-[#38BDF8]/35 bg-[#38BDF8]/15 px-1 font-mono text-[9px] leading-[15px] text-[#7DD3FC] select-none"
+              >
+                {getDataFlowRoleShort(dataFlowLine.role)}
+              </span>
+            )}
 
             {/* Exact per-line source handle dot on the right edge */}
             {hasSourceHandle && (

@@ -4,7 +4,7 @@ import { AlertCircle, ArrowUpRight, ExternalLink, Loader2, X } from 'lucide-reac
 import { getTypeDetail } from '../api/client';
 import type { MethodSummaryDto, TypeDetailResponse } from '../types/api';
 import type { IdePreference } from '../utils/ideLinks';
-import { tokenizeJavaSource } from '../utils/shikiHighlighter';
+import { tokenizeSource } from '../utils/shikiHighlighter';
 import { getTypeRoleMeta } from '../utils/typeBadges';
 
 interface TypeInspectorModalProps {
@@ -49,7 +49,7 @@ export function TypeInspectorModal({
         }
         setDetail(res);
         if (res.sourceCode) {
-          const tokens = await tokenizeJavaSource(res.sourceCode);
+          const tokens = await tokenizeSource(res.sourceCode, res.filePath);
           if (!cancelled) {
             setTokensByLine(tokens);
           }

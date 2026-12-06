@@ -1,5 +1,8 @@
 import type {
+  AiAnalyzeRequest,
+  AiAnalyzeResponse,
   ApiErrorResponse,
+  DataFlowResponse,
   GitDiffResponse,
   GitRefsResponse,
   HealthResponse,
@@ -202,5 +205,23 @@ export function saveRepoFlow(name: string, content: string): Promise<RepoFlowDet
 export function deleteRepoFlow(flowId: string): Promise<void> {
   return requestJson<void>(`/api/project/flows/${encodeURIComponent(flowId)}`, {
     method: 'DELETE',
+  });
+}
+
+export function traceMethodDataFlow(
+  methodId: string,
+  symbol: string,
+  canvasMethodIds: string[],
+): Promise<DataFlowResponse> {
+  return requestJson<DataFlowResponse>('/api/methods/dataflow', {
+    method: 'POST',
+    body: JSON.stringify({ methodId, symbol, canvasMethodIds }),
+  });
+}
+
+export function analyzeCanvasWithAi(request: AiAnalyzeRequest): Promise<AiAnalyzeResponse> {
+  return requestJson<AiAnalyzeResponse>('/api/ai/analyze', {
+    method: 'POST',
+    body: JSON.stringify(request),
   });
 }

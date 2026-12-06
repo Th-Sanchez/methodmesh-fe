@@ -1,5 +1,5 @@
 import type { Edge, Node } from '@xyflow/react';
-import type { MethodDetailResponse } from '../types/api';
+import type { DataFlowLineDto, MethodDetailResponse } from '../types/api';
 import type { NoteTone } from '../utils/canvasStorage';
 import type { IdePreference } from '../utils/ideLinks';
 
@@ -17,6 +17,11 @@ export interface NodeDiffInfo {
   addedRelativeLines: number[];
 }
 
+export interface NodeDataFlowInfo {
+  trackedSymbols: string[];
+  lines: DataFlowLineDto[];
+}
+
 export interface MethodNodeData extends Record<string, unknown> {
   method: MethodDetailResponse;
   isHighlighted: boolean;
@@ -29,6 +34,7 @@ export interface MethodNodeData extends Record<string, unknown> {
   idePreference: IdePreference;
   traceInfo: NodeTraceInfo | null;
   diffInfo: NodeDiffInfo | null;
+  dataFlowInfo: NodeDataFlowInfo | null;
   extraSourceHandleLines: number[];
   onExpandTarget: (
     sourceMethodId: string,
@@ -48,6 +54,7 @@ export interface MethodNodeData extends Record<string, unknown> {
   onExpandAllCallers: (targetMethodId: string, callerMethodIds: string[]) => void;
   onAutoExpand: (methodId: string, maxDepth: number) => void;
   onInspectType: (typeFqn: string) => void;
+  onTraceDataFlow: (methodId: string, symbol: string) => void;
   onOpenInIde: (filePath: string, line: number) => void;
   onToggleCollapse: (methodId: string) => void;
   onCloseNode: (methodId: string) => void;

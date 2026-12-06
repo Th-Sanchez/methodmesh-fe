@@ -424,7 +424,7 @@ export function LeftSidebar({
         >
           IDE: <span className="text-[#8A8F98]">{idePreference === 'vscode' ? 'VS Code' : 'IntelliJ'}</span>
         </button>
-        <span>v2.3</span>
+        <span>v3.0</span>
       </div>
     </aside>
   );

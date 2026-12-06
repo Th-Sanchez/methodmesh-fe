@@ -3,7 +3,7 @@ import { useUpdateNodeInternals, type NodeProps } from '@xyflow/react';
 import type { ThemedToken } from 'shiki/core';
 import type { MethodFlowNode } from '../canvas/types';
 import type { OutgoingCallDto } from '../types/api';
-import { tokenizeJavaSource } from '../utils/shikiHighlighter';
+import { tokenizeSource } from '../utils/shikiHighlighter';
 import { ClassContextPanel } from './method-node/ClassContextPanel';
 import { MethodCodeBody } from './method-node/MethodCodeBody';
 import { MethodNodeHeader } from './method-node/MethodNodeHeader';
@@ -21,6 +21,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
     idePreference,
     traceInfo,
     diffInfo,
+    dataFlowInfo,
     extraSourceHandleLines,
     onExpandTarget,
     onExpandMultipleTargets,
@@ -28,6 +29,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
     onExpandAllCallers,
     onAutoExpand,
     onInspectType,
+    onTraceDataFlow,
     onOpenInIde,
     onToggleCollapse,
     onCloseNode,
@@ -41,11 +43,13 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
   const [activeMultiCall, setActiveMultiCall] = useState<OutgoingCallDto | null>(null);
   const [callersOpen, setCallersOpen] = useState(false);
   const [expandMenuOpen, setExpandMenuOpen] = useState(false);
+  const [dataFlowOpen, setDataFlowOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
 
   const pickerRef = useRef<HTMLDivElement>(null);
   const callersRef = useRef<HTMLDivElement>(null);
   const expandMenuRef = useRef<HTMLDivElement>(null);
+  const dataFlowRef = useRef<HTMLDivElement>(null);
 
   const rawLines = useMemo(() => method.sourceCode.split('\n'), [method.sourceCode]);
   const expandedSet = useMemo(() => new Set(expandedTargetIds), [expandedTargetIds]);
@@ -91,7 +95,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
 
   useEffect(() => {
     let cancelled = false;
-    void tokenizeJavaSource(method.sourceCode).then((tokens) => {
+    void tokenizeSource(method.sourceCode, method.filePath).then((tokens) => {
       if (!cancelled) {
         setTokensByLine(tokens);
       }
@@ -99,7 +103,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
     return () => {
       cancelled = true;
     };
-  }, [method.sourceCode]);
+  }, [method.sourceCode, method.filePath]);
 
   useEffect(() => {
     updateNodeInternals(id);
@@ -114,7 +118,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
   ]);
 
   useEffect(() => {
-    if (!activeMultiCall && !callersOpen && !expandMenuOpen) {
+    if (!activeMultiCall && !callersOpen && !expandMenuOpen && !dataFlowOpen) {
       return;
     }
     const handleOutside = (event: MouseEvent) => {
@@ -128,10 +132,13 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
       if (expandMenuOpen && expandMenuRef.current && !expandMenuRef.current.contains(target)) {
         setExpandMenuOpen(false);
       }
+      if (dataFlowOpen && dataFlowRef.current && !dataFlowRef.current.contains(target)) {
+        setDataFlowOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleOutside);
     return () => document.removeEventListener('mousedown', handleOutside);
-  }, [activeMultiCall, callersOpen, expandMenuOpen]);
+  }, [activeMultiCall, callersOpen, expandMenuOpen, dataFlowOpen]);
 
   const handleCallClick = (call: OutgoingCallDto) => {
     const isAsyncEvent = call.resolutionKind === 'EVENT_LISTENER';
@@ -186,26 +193,38 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
         idePreference={idePreference}
         traceInfo={traceInfo}
         diffInfo={diffInfo}
+        dataFlowInfo={dataFlowInfo}
         callersOpen={callersOpen}
         expandMenuOpen={expandMenuOpen}
+        dataFlowOpen={dataFlowOpen}
         contextOpen={contextOpen}
         callersRef={callersRef}
         expandMenuRef={expandMenuRef}
+        dataFlowRef={dataFlowRef}
         onToggleCallers={() => {
           setExpandMenuOpen(false);
+          setDataFlowOpen(false);
           setCallersOpen((prev) => !prev);
         }}
         onCloseCallers={() => setCallersOpen(false)}
         onToggleExpandMenu={() => {
           setCallersOpen(false);
+          setDataFlowOpen(false);
           setExpandMenuOpen((prev) => !prev);
         }}
         onCloseExpandMenu={() => setExpandMenuOpen(false)}
+        onToggleDataFlow={() => {
+          setCallersOpen(false);
+          setExpandMenuOpen(false);
+          setDataFlowOpen((prev) => !prev);
+        }}
+        onCloseDataFlow={() => setDataFlowOpen(false)}
         onToggleContext={() => setContextOpen((prev) => !prev)}
         onExpandCaller={onExpandCaller}
         onExpandAllCallers={onExpandAllCallers}
         onAutoExpand={onAutoExpand}
         onInspectType={onInspectType}
+        onTraceDataFlow={onTraceDataFlow}
         onOpenInIde={onOpenInIde}
         onToggleCollapse={onToggleCollapse}
         onCloseNode={onCloseNode}
@@ -241,6 +260,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
           addedDiffLineSet={addedDiffLineSet}
           loadingCallId={loadingCallId}
           traceInfo={traceInfo}
+          dataFlowInfo={dataFlowInfo}
           activeMultiCall={activeMultiCall}
           pickerRef={pickerRef}
           onCallClick={handleCallClick}

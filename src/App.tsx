@@ -2,6 +2,7 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { Loader2 } from 'lucide-react';
 import { SpatialCanvas } from './canvas/SpatialCanvas';
+import { AiAssistantModal } from './components/AiAssistantModal';
 import { EntryPointsPanel } from './components/EntryPointsPanel';
 import { ExportFlowModal } from './components/ExportFlowModal';
 import { GitDiffModal } from './components/GitDiffModal';
@@ -28,6 +29,7 @@ export function App() {
   const [isPathFinderOpen, setIsPathFinderOpen] = useState(false);
   const [isGitDiffOpen, setIsGitDiffOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
+  const [isAiOpen, setIsAiOpen] = useState(false);
   const [inspectedTypeFqn, setInspectedTypeFqn] = useState<string | null>(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [bannerError, setBannerError] = useState<string | null>(null);
@@ -42,6 +44,10 @@ export function App() {
   const handleOpenInIde = useCallback((filePath: string, line: number) => {
     if (typeof window.__methodMeshIdeOpenFile === 'function') {
       window.__methodMeshIdeOpenFile(filePath, line);
+      return;
+    }
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'methodmesh:openFile', filePath, line }, '*');
       return;
     }
     const projectPath = projectPathRef.current;
@@ -134,6 +140,7 @@ export function App() {
         onOpenPathFinder={() => setIsPathFinderOpen(true)}
         onOpenGitDiff={() => setIsGitDiffOpen(true)}
         onOpenExport={() => setIsExportOpen(true)}
+        onOpenAi={() => setIsAiOpen(true)}
         hasActiveGitDiff={canvas.activeDiffSummary !== null}
         onAddNote={canvas.handleAddNote}
         onCycleGroupBy={canvas.handleCycleGroupBy}
@@ -148,11 +155,13 @@ export function App() {
         bannerNotice={bannerNotice}
         activeTraceSummary={canvas.activeTraceSummary}
         activeDiffSummary={canvas.activeDiffSummary}
+        activeDataFlowSummary={canvas.activeDataFlowSummary}
         onRetryConnect={() => void workspace.hydrateFromBackend()}
         onDismissError={() => setBannerError(null)}
         onDismissNotice={() => setBannerNotice(null)}
         onClearTraceHighlight={canvas.handleClearTraceHighlight}
         onClearGitDiff={canvas.handleClearGitDiff}
+        onClearDataFlow={canvas.handleClearDataFlow}
       />
 
       <div className="flex-1 flex min-h-0 relative">
@@ -251,6 +260,14 @@ export function App() {
         snapshot={currentSnapshotForExport}
         onClose={() => setIsExportOpen(false)}
         onImportSnapshot={(snap, name) => void workspace.handleImportSnapshot(snap, name)}
+      />
+
+      <AiAssistantModal
+        isOpen={isAiOpen}
+        openMethodIds={canvas.decoratedNodes.map((n) => n.id)}
+        hasActiveDiff={canvas.activeDiffSummary !== null}
+        activeTraceHeader={canvas.activeTraceSummary?.exceptionHeader ?? null}
+        onClose={() => setIsAiOpen(false)}
       />
 
       <TypeInspectorModal
