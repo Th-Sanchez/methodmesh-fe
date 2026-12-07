@@ -26,6 +26,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
     diffInfo,
     dataFlowInfo,
     telemetryInfo,
+    dbAccesses,
     extraSourceHandleLines,
     onExpandTarget,
     onExpandMultipleTargets,
@@ -222,6 +223,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
         diffInfo={diffInfo}
         dataFlowInfo={dataFlowInfo}
         telemetryInfo={telemetryInfo}
+        dbAccesses={dbAccesses}
         callersOpen={callersOpen}
         expandMenuOpen={expandMenuOpen}
         dataFlowOpen={dataFlowOpen}

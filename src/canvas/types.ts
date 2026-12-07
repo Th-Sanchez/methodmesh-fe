@@ -1,5 +1,10 @@
 import type { Edge, Node } from '@xyflow/react';
-import type { DataFlowLineDto, DeletedDiffHunkDto, MethodDetailResponse } from '../types/api';
+import type {
+  DataFlowLineDto,
+  DeletedDiffHunkDto,
+  MethodDetailResponse,
+  TableAccessDto,
+} from '../types/api';
 import type { NoteTone } from '../utils/canvasStorage';
 import type { IdePreference } from '../utils/ideLinks';
 
@@ -49,6 +54,7 @@ export interface MethodNodeData extends Record<string, unknown> {
   diffInfo: NodeDiffInfo | null;
   dataFlowInfo: NodeDataFlowInfo | null;
   telemetryInfo: NodeTelemetryInfo | null;
+  dbAccesses?: TableAccessDto[];
   extraSourceHandleLines: number[];
   onExpandTarget: (
     sourceMethodId: string,

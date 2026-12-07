@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  analyzeDemoDatabaseImpact,
   analyzeDemoImpact,
   analyzeDemoTelemetryTrace,
   expandDemoMethodGraph,
@@ -55,5 +56,14 @@ describe('demoRuntime (zero-install playground)', () => {
     expect(archMap.edges[0].crossServiceHttpCount).toBe(1);
     expect(archMap.edges[0].crossServiceBrokerCount).toBe(1);
     expect(archMap.edges[0].bridges).toHaveLength(2);
+
+    const dbImpact = analyzeDemoDatabaseImpact([
+      'com.acme.orders.service.OrderService#checkout(CreateOrderRequest)',
+      gatewayId,
+    ]);
+    expect(dbImpact.tableCount).toBe(3);
+    expect(dbImpact.tables.map((t) => t.tableName)).toContain('orders');
+    expect(dbImpact.tables.map((t) => t.tableName)).toContain('fraud_rules');
+    expect(dbImpact.tables.map((t) => t.tableName)).toContain('payment_transactions');
   });
 });

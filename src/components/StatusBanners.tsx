@@ -1,4 +1,15 @@
-import { Activity, AlertCircle, Bug, Crosshair, GitCompare, Radar, Waypoints, X } from 'lucide-react';
+import {
+  Activity,
+  AlertCircle,
+  Bug,
+  Crosshair,
+  Database,
+  GitCompare,
+  Radar,
+  Waypoints,
+  X,
+} from 'lucide-react';
+import type { DatabaseImpactResponse } from '../types/api';
 
 export interface ActiveTraceSummary {
   exceptionHeader: string | null;
@@ -50,6 +61,7 @@ interface StatusBannersProps {
   activeImpactSummary: ActiveImpactSummary | null;
   activeSpotlightSummary: ActiveSpotlightSummary | null;
   activeTelemetrySummary: ActiveTelemetrySummary | null;
+  activeDatabaseImpact: DatabaseImpactResponse | null;
   onRetryConnect: () => void;
   onEnterDemo: () => void;
   onDismissError: () => void;
@@ -60,6 +72,8 @@ interface StatusBannersProps {
   onClearImpact: () => void;
   onClearSpotlight: () => void;
   onClearTelemetry: () => void;
+  onClearDatabaseLens: () => void;
+  onFocusMethodNode: (methodId: string) => void;
 }
 
 export function StatusBanners({
@@ -72,6 +86,7 @@ export function StatusBanners({
   activeImpactSummary,
   activeSpotlightSummary,
   activeTelemetrySummary,
+  activeDatabaseImpact,
   onRetryConnect,
   onEnterDemo,
   onDismissError,
@@ -82,6 +97,8 @@ export function StatusBanners({
   onClearImpact,
   onClearSpotlight,
   onClearTelemetry,
+  onClearDatabaseLens,
+  onFocusMethodNode,
 }: StatusBannersProps) {
   if (bannerError) {
     return (
@@ -277,6 +294,62 @@ export function StatusBanners({
           className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
         >
           Sair do Spotlight
+        </button>
+      </div>
+    );
+  }
+
+  if (activeDatabaseImpact) {
+    return (
+      <div className="shrink-0 border-b border-[#34D399]/25 bg-[#0D1614] px-4 py-1.5 text-[12px] text-[#E3E4E8] flex items-center justify-between gap-3 z-20">
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+          <Database className="h-3.5 w-3.5 shrink-0 text-[#34D399]" />
+          <span className="font-mono text-[11.5px] text-[#6EE7B7] shrink-0">
+            Tabelas tocadas neste fluxo ({activeDatabaseImpact.tableCount})
+          </span>
+          {activeDatabaseImpact.tables.length === 0 ? (
+            <span className="font-mono text-[11px] text-[#8A8F98]">
+              Nenhuma operação JPA/Repository detectada nos {activeDatabaseImpact.analyzedMethodCount}{' '}
+              nós abertos
+            </span>
+          ) : (
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {activeDatabaseImpact.tables.map((table) => {
+                const hasWrite = table.writeCount > 0;
+                const hasRead = table.readCount > 0;
+                const opsLabel =
+                  hasRead && hasWrite ? 'R/W' : hasWrite ? 'WRITE' : 'READ';
+                return (
+                  <button
+                    key={table.tableName}
+                    type="button"
+                    onClick={() => {
+                      const firstMethod = table.methodIds[0];
+                      if (firstMethod) {
+                        onFocusMethodNode(firstMethod);
+                      }
+                    }}
+                    title={`${table.entityName} (${table.tableName}): ${table.readCount} leitura(s), ${table.writeCount} escrita(s) — clique para focar no canvas`}
+                    className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10.5px] transition cursor-pointer ${
+                      hasWrite
+                        ? 'border-[#FB923C]/35 bg-[#FB923C]/10 text-[#FDBA74] hover:bg-[#FB923C]/20'
+                        : 'border-[#38BDF8]/35 bg-[#38BDF8]/10 text-[#7DD3FC] hover:bg-[#38BDF8]/20'
+                    }`}
+                  >
+                    <span className="text-[9.5px] font-semibold opacity-80">{opsLabel}</span>
+                    <span>{table.tableName}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onClearDatabaseLens}
+          className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
+        >
+          Ocultar lente
         </button>
       </div>
     );

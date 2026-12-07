@@ -177,6 +177,9 @@ export function App() {
         onOpenAi={() => setIsAiOpen(true)}
         hasActiveGitDiff={canvas.activeDiffSummary !== null}
         hasActiveTelemetry={canvas.activeTelemetrySummary !== null}
+        isDatabaseLensActive={canvas.isDatabaseLensActive}
+        databaseTableCount={canvas.databaseImpact?.tableCount ?? 0}
+        onToggleDatabaseLens={canvas.handleToggleDatabaseLens}
         onAddNote={canvas.handleAddNote}
         onCycleGroupBy={canvas.handleCycleGroupBy}
         onAutoLayout={canvas.handleAutoLayout}
@@ -198,6 +201,7 @@ export function App() {
         activeImpactSummary={canvas.activeImpactSummary}
         activeSpotlightSummary={canvas.activeSpotlightSummary}
         activeTelemetrySummary={canvas.activeTelemetrySummary}
+        activeDatabaseImpact={canvas.isDatabaseLensActive ? canvas.databaseImpact : null}
         onRetryConnect={() => void workspace.hydrateFromBackend()}
         onEnterDemo={() => void workspace.handleEnterDemoMode()}
         onDismissError={() => setBannerError(null)}
@@ -208,6 +212,8 @@ export function App() {
         onClearImpact={canvas.handleClearImpact}
         onClearSpotlight={canvas.handleClearSpotlight}
         onClearTelemetry={canvas.handleClearTelemetry}
+        onClearDatabaseLens={canvas.handleClearDatabaseLens}
+        onFocusMethodNode={canvas.handleFocusOpenNode}
       />
 
       <div className="flex-1 flex min-h-0 relative">

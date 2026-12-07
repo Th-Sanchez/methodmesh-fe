@@ -5,6 +5,7 @@ import {
   Boxes,
   Bug,
   ChevronDown,
+  Database,
   Download,
   FlaskConical,
   FolderOpen,
@@ -73,6 +74,9 @@ interface TopBarProps {
   onOpenAi: () => void;
   hasActiveGitDiff: boolean;
   hasActiveTelemetry: boolean;
+  isDatabaseLensActive: boolean;
+  databaseTableCount: number;
+  onToggleDatabaseLens: () => void;
   onAddNote: () => void;
   onCycleGroupBy: () => void;
   onAutoLayout: () => void;
@@ -116,6 +120,9 @@ export function TopBar({
   onOpenAi,
   hasActiveGitDiff,
   hasActiveTelemetry,
+  isDatabaseLensActive,
+  databaseTableCount,
+  onToggleDatabaseLens,
   onAddNote,
   onCycleGroupBy,
   onAutoLayout,
@@ -600,6 +607,29 @@ export function TopBar({
         {hasCanvasNodes && (
           <>
             <span className="mx-1 h-4 w-px bg-white/[0.08]" />
+
+            <button
+              type="button"
+              onClick={onToggleDatabaseLens}
+              title={
+                isDatabaseLensActive
+                  ? 'Lente de Dados (Entity Lens) ativa — exibe badges READ/WRITE de tabelas nos nós e resumo do fluxo'
+                  : 'Ativar Lente de Dados (Entity Lens): ver tabelas JPA/SQL lidas e escritas neste fluxo'
+              }
+              className={`h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] transition cursor-pointer ${
+                isDatabaseLensActive
+                  ? 'bg-[#34D399]/15 text-[#6EE7B7] border border-[#34D399]/35'
+                  : 'text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05]'
+              }`}
+            >
+              <Database className="h-3.5 w-3.5" />
+              <span className="hidden xl:inline">Dados</span>
+              {isDatabaseLensActive && databaseTableCount > 0 && (
+                <span className="rounded-full bg-[#34D399]/20 px-1.5 font-mono text-[10px] font-semibold text-[#6EE7B7] tabular-nums">
+                  {databaseTableCount}
+                </span>
+              )}
+            </button>
 
             <button
               type="button"

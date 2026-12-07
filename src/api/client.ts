@@ -4,6 +4,7 @@ import type {
   ApiErrorResponse,
   ArchitectureGroupBy,
   ArchitectureMapResponse,
+  DatabaseImpactResponse,
   DataFlowResponse,
   GitDiffResponse,
   GitRefsResponse,
@@ -333,6 +334,19 @@ export async function getArchitectureMap(
   }
   const qs = groupBy ? `?groupBy=${encodeURIComponent(groupBy)}` : '';
   return requestJson<ArchitectureMapResponse>(`/api/project/architecture/map${qs}`);
+}
+
+export async function analyzeDatabaseImpact(
+  methodIds: string[],
+  rootMethodId?: string,
+): Promise<DatabaseImpactResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).analyzeDemoDatabaseImpact(methodIds);
+  }
+  return requestJson<DatabaseImpactResponse>('/api/methods/database-impact', {
+    method: 'POST',
+    body: JSON.stringify({ methodIds, rootMethodId }),
+  });
 }
 
 export async function analyzeTelemetryTrace(rawJson: string): Promise<TelemetryTraceResponse> {

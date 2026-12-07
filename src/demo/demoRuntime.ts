@@ -6,6 +6,7 @@ import type {
   ArchitectureGroupEdgeDto,
   ArchitectureGroupNodeDto,
   ArchitectureMapResponse,
+  DatabaseImpactResponse,
   DataFlowResponse,
   ExpandedEdgeDto,
   GitDiffResponse,
@@ -21,6 +22,8 @@ import type {
   ProjectLoadResponse,
   ProjectStatusResponse,
   StacktraceResolveResponse,
+  TableAccessDto,
+  TableImpactSummaryDto,
   TelemetryTraceResponse,
   TypeDetailResponse,
 } from '../types/api';
@@ -916,6 +919,126 @@ export function getDemoArchitectureMap(
     totalBridges: edges.reduce((sum, e) => sum + e.totalCount, 0),
     nodes,
     edges,
+  };
+}
+
+export function analyzeDemoDatabaseImpact(methodIds: string[]): DatabaseImpactResponse {
+  const checkoutId = 'com.acme.orders.service.OrderService#checkout(CreateOrderRequest)';
+  const authorizeId = 'com.acme.billing.service.PaymentGatewayService#authorize(ChargeRequest)';
+  const consumerId = 'com.acme.billing.messaging.NotificationConsumer#onOrderCompleted(String)';
+
+  const demoCatalog: Record<string, TableAccessDto[]> = {
+    [checkoutId]: [
+      {
+        tableName: 'orders',
+        entityName: 'OrderEntity',
+        entityFqn: 'com.acme.orders.model.OrderEntity',
+        operation: 'WRITE',
+        repositoryClassName: 'OrderRepository',
+        repositoryMethodName: 'save',
+        methodId: checkoutId,
+        className: 'OrderService',
+        methodName: 'checkout',
+        relativeLine: 3,
+      },
+    ],
+    [authorizeId]: [
+      {
+        tableName: 'fraud_rules',
+        entityName: 'FraudRule',
+        entityFqn: 'com.acme.billing.model.FraudRule',
+        operation: 'READ',
+        repositoryClassName: 'FraudRuleRepository',
+        repositoryMethodName: 'findActiveRules',
+        methodId: authorizeId,
+        className: 'PaymentGatewayService',
+        methodName: 'authorize',
+        relativeLine: 3,
+      },
+      {
+        tableName: 'payment_transactions',
+        entityName: 'PaymentTransaction',
+        entityFqn: 'com.acme.billing.model.PaymentTransaction',
+        operation: 'WRITE',
+        repositoryClassName: 'PaymentTransactionRepository',
+        repositoryMethodName: 'save',
+        methodId: authorizeId,
+        className: 'PaymentGatewayService',
+        methodName: 'authorize',
+        relativeLine: 5,
+      },
+    ],
+    [consumerId]: [
+      {
+        tableName: 'notifications',
+        entityName: 'NotificationLog',
+        entityFqn: 'com.acme.billing.model.NotificationLog',
+        operation: 'WRITE',
+        repositoryClassName: 'NotificationRepository',
+        repositoryMethodName: 'save',
+        methodId: consumerId,
+        className: 'NotificationConsumer',
+        methodName: 'onOrderCompleted',
+        relativeLine: 3,
+      },
+    ],
+  };
+
+  const targetIds = methodIds.length > 0 ? methodIds : Object.keys(demoCatalog);
+  const accessesByMethodId: Record<string, TableAccessDto[]> = {};
+  const byTable = new Map<
+    string,
+    {
+      tableName: string;
+      entityName: string;
+      entityFqn: string | null;
+      readCount: number;
+      writeCount: number;
+      methodIds: Set<string>;
+    }
+  >();
+
+  for (const id of targetIds) {
+    const list = demoCatalog[id];
+    if (!list || list.length === 0) continue;
+    accessesByMethodId[id] = list;
+    for (const acc of list) {
+      let entry = byTable.get(acc.tableName);
+      if (!entry) {
+        entry = {
+          tableName: acc.tableName,
+          entityName: acc.entityName,
+          entityFqn: acc.entityFqn,
+          readCount: 0,
+          writeCount: 0,
+          methodIds: new Set(),
+        };
+        byTable.set(acc.tableName, entry);
+      }
+      if (acc.operation === 'WRITE') entry.writeCount += 1;
+      else entry.readCount += 1;
+      entry.methodIds.add(id);
+    }
+  }
+
+  const tables: TableImpactSummaryDto[] = [...byTable.values()].map((entry) => ({
+    tableName: entry.tableName,
+    entityName: entry.entityName,
+    entityFqn: entry.entityFqn,
+    operations: [
+      ...(entry.readCount > 0 ? (['READ'] as const) : []),
+      ...(entry.writeCount > 0 ? (['WRITE'] as const) : []),
+    ],
+    readCount: entry.readCount,
+    writeCount: entry.writeCount,
+    methodIds: [...entry.methodIds],
+  }));
+
+  return {
+    analyzedMethodCount: targetIds.length,
+    tableCount: tables.length,
+    tables,
+    accessesByMethodId,
   };
 }
 

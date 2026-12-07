@@ -6,6 +6,7 @@ import {
   Braces,
   ChevronsRight,
   Crosshair,
+  Database,
   ExternalLink,
   Loader2,
   Minus,
@@ -21,7 +22,7 @@ import type {
   NodeTelemetryInfo,
   NodeTraceInfo,
 } from '../../canvas/types';
-import type { MethodDetailResponse } from '../../types/api';
+import type { MethodDetailResponse, TableAccessDto } from '../../types/api';
 import type { IdePreference } from '../../utils/ideLinks';
 import { getEffectBadgeClasses, getTypeRoleMeta, shortenPackage } from '../../utils/typeBadges';
 
@@ -111,6 +112,7 @@ interface MethodNodeHeaderProps {
   diffInfo: NodeDiffInfo | null;
   dataFlowInfo: NodeDataFlowInfo | null;
   telemetryInfo: NodeTelemetryInfo | null;
+  dbAccesses?: TableAccessDto[];
   callersOpen: boolean;
   expandMenuOpen: boolean;
   dataFlowOpen: boolean;
@@ -165,6 +167,7 @@ export function MethodNodeHeader({
   diffInfo,
   dataFlowInfo,
   telemetryInfo,
+  dbAccesses,
   callersOpen,
   expandMenuOpen,
   dataFlowOpen,
@@ -198,6 +201,16 @@ export function MethodNodeHeader({
   const incomingCallers = method.incomingCallers ?? [];
   const effectBadges = method.effectBadges ?? [];
   const diagnostics = method.diagnostics ?? [];
+  const uniqueDbBadges = useMemo(() => {
+    const map = new Map<string, TableAccessDto>();
+    for (const acc of dbAccesses ?? []) {
+      const key = `${acc.operation}::${acc.tableName}`;
+      if (!map.has(key)) {
+        map.set(key, acc);
+      }
+    }
+    return [...map.values()];
+  }, [dbAccesses]);
   const hasWarningDiagnostic = diagnostics.some((d) => d.severity === 'WARNING');
   const [customSymbol, setCustomSymbol] = useState('');
   const paramNames = useMemo(() => extractMethodParamNames(method), [method]);
@@ -318,7 +331,7 @@ export function MethodNodeHeader({
           {subtitle}
         </p>
 
-        {effectBadges.length > 0 && (
+        {(effectBadges.length > 0 || uniqueDbBadges.length > 0) && (
           <div className="mt-1.5 pl-3.5 flex flex-wrap items-center gap-1">
             {effectBadges.map((badge) => (
               <span
@@ -328,6 +341,25 @@ export function MethodNodeHeader({
                 {badge}
               </span>
             ))}
+            {uniqueDbBadges.map((acc) => {
+              const isWrite = acc.operation === 'WRITE';
+              return (
+                <span
+                  key={`${acc.operation}::${acc.tableName}`}
+                  title={`${acc.operation} na tabela "${acc.tableName}" (${acc.entityName}) via ${acc.repositoryClassName}#${acc.repositoryMethodName}`}
+                  className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.2 font-mono text-[9.5px] leading-[15px] ${
+                    isWrite
+                      ? 'border-[#FB923C]/40 bg-[#FB923C]/12 text-[#FDBA74]'
+                      : 'border-[#38BDF8]/35 bg-[#38BDF8]/10 text-[#7DD3FC]'
+                  }`}
+                >
+                  <Database className="h-2.5 w-2.5 shrink-0" />
+                  <span>
+                    {acc.operation} {acc.tableName}
+                  </span>
+                </span>
+              );
+            })}
           </div>
         )}
       </div>

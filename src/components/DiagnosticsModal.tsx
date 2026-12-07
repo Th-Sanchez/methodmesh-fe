@@ -30,6 +30,8 @@ const KNOWN_CODES: Array<{ code: string; label: string }> = [
   { code: 'HTTP_INSIDE_TRANSACTION', label: 'HTTP em @Transactional' },
   { code: 'SPRING_TX_SELF_INVOCATION', label: 'Self-invocation @Transactional' },
   { code: 'REPO_CALL_IN_LOOP', label: 'Repository em Loop (N+1)' },
+  { code: 'JPA_EAGER_COLLECTION', label: 'Coleção JPA EAGER' },
+  { code: 'TX_MISSING_READ_ONLY', label: '@Transactional sem readOnly' },
   { code: 'PACKAGE_CYCLE', label: 'Ciclo de Pacotes' },
 ];
 

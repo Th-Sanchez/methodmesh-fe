@@ -423,3 +423,35 @@ export interface ArchitectureMapResponse {
   nodes: ArchitectureGroupNodeDto[];
   edges: ArchitectureGroupEdgeDto[];
 }
+
+export type TableAccessOperation = 'READ' | 'WRITE';
+
+export interface TableAccessDto {
+  tableName: string;
+  entityName: string;
+  entityFqn: string | null;
+  operation: TableAccessOperation;
+  repositoryClassName: string;
+  repositoryMethodName: string;
+  methodId: string;
+  className: string;
+  methodName: string;
+  relativeLine: number | null;
+}
+
+export interface TableImpactSummaryDto {
+  tableName: string;
+  entityName: string;
+  entityFqn: string | null;
+  operations: TableAccessOperation[];
+  readCount: number;
+  writeCount: number;
+  methodIds: string[];
+}
+
+export interface DatabaseImpactResponse {
+  analyzedMethodCount: number;
+  tableCount: number;
+  tables: TableImpactSummaryDto[];
+  accessesByMethodId: Record<string, TableAccessDto[]>;
+}

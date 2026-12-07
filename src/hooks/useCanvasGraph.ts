@@ -7,6 +7,7 @@ import {
   type OnNodesChange,
 } from '@xyflow/react';
 import {
+  analyzeDatabaseImpact,
   analyzeMethodImpact,
   expandMethodGraph,
   getMethodDetail,
@@ -43,6 +44,7 @@ import type {
 } from '../components/StatusBanners';
 import type {
   ArchitectureBridgeDto,
+  DatabaseImpactResponse,
   GitDiffResponse,
   MethodDetailResponse,
   MethodPathsResponse,
@@ -111,6 +113,8 @@ export function useCanvasGraph({
   >({});
   const [activeTelemetrySummary, setActiveTelemetrySummary] =
     useState<ActiveTelemetrySummary | null>(null);
+  const [isDatabaseLensActive, setIsDatabaseLensActive] = useState(false);
+  const [databaseImpact, setDatabaseImpact] = useState<DatabaseImpactResponse | null>(null);
 
   const [canUndo, setCanUndo] = useState(false);
   const [canRedo, setCanRedo] = useState(false);
@@ -448,6 +452,7 @@ export function useCanvasGraph({
         diffInfo: null,
         dataFlowInfo: null,
         telemetryInfo: null,
+        dbAccesses: [],
         extraSourceHandleLines: [],
         onExpandTarget: (src, line, tgt, cid, isAsyncEvent, isCrossService) =>
           expandTargetRef.current(src, line, tgt, cid, isAsyncEvent, isCrossService),
@@ -1574,6 +1579,47 @@ export function useCanvasGraph({
   }, [handleRedo, handleToggleSpotlight, handleUndo, pulseNodeHighlight]);
 
   const openNodeIds = useMemo(() => nodes.map((n) => n.id), [nodes]);
+  const openNodeIdsKey = useMemo(() => openNodeIds.join('\n'), [openNodeIds]);
+
+  useEffect(() => {
+    if (!isDatabaseLensActive) {
+      setDatabaseImpact(null);
+      return;
+    }
+    if (openNodeIds.length === 0) {
+      setDatabaseImpact({
+        analyzedMethodCount: 0,
+        tableCount: 0,
+        tables: [],
+        accessesByMethodId: {},
+      });
+      return;
+    }
+    let cancelled = false;
+    void analyzeDatabaseImpact(openNodeIds)
+      .then((res) => {
+        if (!cancelled) {
+          setDatabaseImpact(res);
+        }
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          onError(err instanceof Error ? err.message : 'Erro ao analisar impacto em banco de dados');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isDatabaseLensActive, openNodeIdsKey, onError]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleToggleDatabaseLens = useCallback(() => {
+    setIsDatabaseLensActive((prev) => !prev);
+  }, []);
+
+  const handleClearDatabaseLens = useCallback(() => {
+    setIsDatabaseLensActive(false);
+    setDatabaseImpact(null);
+  }, []);
   const nodeIdsWithChildren = useMemo(() => {
     const set = new Set<string>();
     for (const edge of edges) {
@@ -1644,6 +1690,9 @@ export function useCanvasGraph({
           diffInfo: diffInfoByNodeId[node.id] ?? null,
           dataFlowInfo: dataFlowByNodeId[node.id] ?? null,
           telemetryInfo: telemetryInfoByNodeId[node.id] ?? null,
+          dbAccesses: isDatabaseLensActive
+            ? databaseImpact?.accessesByMethodId[node.id] ?? []
+            : [],
           extraSourceHandleLines: extraHandleLinesByNode.get(node.id) ?? [],
         },
       })),
@@ -1664,6 +1713,8 @@ export function useCanvasGraph({
       diffInfoByNodeId,
       dataFlowByNodeId,
       telemetryInfoByNodeId,
+      isDatabaseLensActive,
+      databaseImpact,
       extraHandleLinesByNode,
     ],
   );
@@ -1701,6 +1752,8 @@ export function useCanvasGraph({
     activeImpactSummary,
     activeSpotlightSummary,
     activeTelemetrySummary,
+    isDatabaseLensActive,
+    databaseImpact,
     decoratedNodes,
     allCanvasNodes,
     decoratedEdges,
@@ -1730,6 +1783,8 @@ export function useCanvasGraph({
     handleClearDataFlow,
     handleAnalyzeImpact,
     handleClearImpact,
+    handleToggleDatabaseLens,
+    handleClearDatabaseLens,
     handleAutoLayout,
     handleFitView,
     handleClearCanvas,
