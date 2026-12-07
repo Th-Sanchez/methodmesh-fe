@@ -456,6 +456,9 @@ const DEMO_STATS = {
   methodCount: ALL_METHODS_LIST.length,
   entryPointCount: ENTRY_POINTS.length,
   warningCount: 0,
+  diagnosticWarningCount: ALL_METHODS_LIST.flatMap((m) => m.diagnostics ?? []).filter(
+    (d) => d.severity === 'WARNING',
+  ).length,
 };
 
 export function getDemoStatus(): ProjectStatusResponse {

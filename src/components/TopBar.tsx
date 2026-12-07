@@ -1,6 +1,7 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  Bookmark,
   Boxes,
   Bug,
   ChevronDown,
@@ -8,11 +9,14 @@ import {
   FlaskConical,
   FolderOpen,
   GitCompare,
+  HeartPulse,
   History,
+  Layers,
   LayoutGrid,
   Loader2,
   Maximize2,
   PanelLeft,
+  Pencil,
   Redo2,
   RefreshCw,
   Route,
@@ -21,15 +25,29 @@ import {
   StickyNote,
   Trash2,
   Undo2,
+  X,
 } from 'lucide-react';
 import type { ProjectStatusResponse } from '../types/api';
 import type { GroupByMode } from '../utils/canvasStorage';
+import {
+  type MeshProfile,
+  findMatchingMeshProfile,
+  getMeshProfileServiceCount,
+} from '../utils/meshProfiles';
 
 interface TopBarProps {
   projectStatus: ProjectStatusResponse | null;
   projectPathInput: string;
   onProjectPathChange: (value: string) => void;
   recentProjects: string[];
+  meshProfiles: MeshProfile[];
+  onSaveMeshProfile: (input: {
+    id?: string | null;
+    name: string;
+    projectPath: string;
+    additionalProjectPaths: string[];
+  }) => void;
+  onDeleteMeshProfile: (profileId: string) => void;
   isLoadingProject: boolean;
   isReloading: boolean;
   apiOnline: boolean;
@@ -43,6 +61,7 @@ interface TopBarProps {
   onExitDemo: () => void;
   onReloadProject: () => void;
   onToggleIncludeTests: () => void;
+  onOpenDiagnostics: () => void;
   onOpenSearch: () => void;
   onOpenStacktrace: () => void;
   onOpenPathFinder: () => void;
@@ -68,6 +87,9 @@ export function TopBar({
   projectPathInput,
   onProjectPathChange,
   recentProjects,
+  meshProfiles,
+  onSaveMeshProfile,
+  onDeleteMeshProfile,
   isLoadingProject,
   isReloading,
   apiOnline,
@@ -81,6 +103,7 @@ export function TopBar({
   onExitDemo,
   onReloadProject,
   onToggleIncludeTests,
+  onOpenDiagnostics,
   onOpenSearch,
   onOpenStacktrace,
   onOpenPathFinder,
@@ -102,12 +125,30 @@ export function TopBar({
 }: TopBarProps) {
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [additionalPathsText, setAdditionalPathsText] = useState('');
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [editingProfileId, setEditingProfileId] = useState<string | null>(null);
+  const [profileNameInput, setProfileNameInput] = useState('');
   const switcherRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  const activeMeshProfile = useMemo(
+    () =>
+      findMatchingMeshProfile(
+        meshProfiles,
+        projectStatus?.projectPath,
+        projectStatus?.additionalProjectPaths,
+      ),
+    [meshProfiles, projectStatus?.projectPath, projectStatus?.additionalProjectPaths],
+  );
 
   useEffect(() => {
     if (switcherOpen && projectStatus?.additionalProjectPaths) {
       setAdditionalPathsText(projectStatus.additionalProjectPaths.join('\n'));
+    }
+    if (!switcherOpen) {
+      setIsSavingProfile(false);
+      setEditingProfileId(null);
+      setProfileNameInput('');
     }
   }, [switcherOpen, projectStatus?.additionalProjectPaths]);
 
@@ -134,20 +175,58 @@ export function TopBar({
     };
   }, [switcherOpen]);
 
+  const parseAdditionalPaths = (): string[] =>
+    additionalPathsText
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (!projectPathInput.trim() || isLoadingProject) {
       return;
     }
-    const additionalPaths = additionalPathsText
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
+    const additionalPaths = parseAdditionalPaths();
     setSwitcherOpen(false);
     onLoadProject(projectPathInput.trim(), additionalPaths.length > 0 ? additionalPaths : undefined);
   };
 
+  const handleSaveProfileClick = () => {
+    if (!projectPathInput.trim()) {
+      return;
+    }
+    if (!isSavingProfile) {
+      setIsSavingProfile(true);
+      if (!profileNameInput) {
+        const defaultName =
+          activeMeshProfile?.name ??
+          projectPathInput.trim().split(/[\\/]/).filter(Boolean).pop() ??
+          'Workspace Mesh';
+        setProfileNameInput(defaultName);
+      }
+      return;
+    }
+    onSaveMeshProfile({
+      id: editingProfileId,
+      name: profileNameInput,
+      projectPath: projectPathInput.trim(),
+      additionalProjectPaths: parseAdditionalPaths(),
+    });
+    setIsSavingProfile(false);
+    setEditingProfileId(null);
+    setProfileNameInput('');
+  };
+
+  const handleStartEditProfile = (profile: MeshProfile) => {
+    onProjectPathChange(profile.projectPath);
+    setAdditionalPathsText(profile.additionalProjectPaths.join('\n'));
+    setEditingProfileId(profile.id);
+    setProfileNameInput(profile.name);
+    setIsSavingProfile(true);
+  };
+
   const isLoaded = Boolean(projectStatus?.loaded);
+  const diagnosticWarningCount = projectStatus?.stats?.diagnosticWarningCount ?? 0;
 
   return (
     <header className="h-11 shrink-0 border-b border-white/[0.07] bg-[#0C0D0F] px-3 flex items-center justify-between gap-3 z-30 select-none">
@@ -215,8 +294,12 @@ export function TopBar({
                 </span>
               ) : isLoaded && projectStatus ? (
                 <>
-                  <span className="font-medium text-[#F7F8F8] max-w-[160px] truncate">
-                    {projectStatus.projectName}
+                  <span className="font-medium text-[#F7F8F8] max-w-[180px] truncate">
+                    {activeMeshProfile
+                      ? `${activeMeshProfile.name} · ${getMeshProfileServiceCount(activeMeshProfile)} ${
+                          getMeshProfileServiceCount(activeMeshProfile) === 1 ? 'serviço' : 'serviços'
+                        }`
+                      : projectStatus.projectName}
                   </span>
                   {projectStatus.stats && (
                     <>
@@ -286,7 +369,135 @@ export function TopBar({
                     className="w-full rounded-md border border-white/[0.08] bg-[#0C0D0F] px-2.5 py-1.5 font-mono text-[11px] text-[#C8CBD0] placeholder:text-[#464952] focus:border-[#2DD4BF] focus:outline-none resize-y"
                   />
                 </div>
+
+                {/* Save / Edit Mesh Profile inline controls */}
+                <div className="mt-2.5 pt-2 border-t border-white/[0.06]">
+                  {isSavingProfile ? (
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        value={profileNameInput}
+                        onChange={(e) => setProfileNameInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            handleSaveProfileClick();
+                          }
+                        }}
+                        placeholder="Nome do perfil (ex.: Ecossistema Financeiro)"
+                        className="flex-1 h-7 rounded-md border border-[#2DD4BF]/40 bg-[#0C0D0F] px-2.5 text-[11.5px] text-[#F7F8F8] placeholder:text-[#52555E] focus:border-[#2DD4BF] focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveProfileClick}
+                        disabled={!projectPathInput.trim()}
+                        className="h-7 rounded-md bg-[#2DD4BF]/20 border border-[#2DD4BF]/40 px-2.5 text-[11px] font-medium text-[#5EEAD4] hover:bg-[#2DD4BF]/30 transition disabled:opacity-40 cursor-pointer shrink-0"
+                      >
+                        {editingProfileId ? 'Atualizar' : 'Salvar'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsSavingProfile(false);
+                          setEditingProfileId(null);
+                          setProfileNameInput('');
+                        }}
+                        title="Cancelar"
+                        className="h-7 w-7 inline-flex items-center justify-center rounded-md text-[#6E727B] hover:text-[#E3E4E8] hover:bg-white/[0.05] transition cursor-pointer shrink-0"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10.5px] text-[#5C6066]">
+                        Suporta <code className="font-mono text-[#8A8F98]">.methodmesh/config.json</code> na raiz
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleSaveProfileClick}
+                        disabled={!projectPathInput.trim()}
+                        className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[11px] text-[#5EEAD4] hover:bg-[#2DD4BF]/10 hover:border-[#2DD4BF]/35 transition disabled:opacity-40 cursor-pointer shrink-0"
+                      >
+                        <Bookmark className="h-3 w-3" />
+                        Salvar perfil Mesh
+                      </button>
+                    </div>
+                  )}
+                </div>
               </form>
+
+              {meshProfiles.length > 0 && (
+                <div className="py-1.5 border-b border-white/[0.07]">
+                  <div className="px-3 py-1 text-[10px] font-medium uppercase tracking-[0.06em] text-[#5EEAD4]/80">
+                    Perfis de Mesh Salvos
+                  </div>
+                  <ul className="max-h-48 overflow-y-auto">
+                    {meshProfiles.map((profile) => {
+                      const isCurrent = activeMeshProfile?.id === profile.id;
+                      const serviceCount = getMeshProfileServiceCount(profile);
+                      return (
+                        <li
+                          key={profile.id}
+                          className="group flex items-center justify-between gap-1 px-2 hover:bg-white/[0.04] transition"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onProjectPathChange(profile.projectPath);
+                              setAdditionalPathsText(profile.additionalProjectPaths.join('\n'));
+                              setSwitcherOpen(false);
+                              onLoadProject(
+                                profile.projectPath,
+                                profile.additionalProjectPaths.length > 0
+                                  ? profile.additionalProjectPaths
+                                  : undefined,
+                              );
+                            }}
+                            className="flex-1 min-w-0 px-1 py-1.5 text-left flex items-center gap-2 cursor-pointer"
+                          >
+                            <Layers className="h-3.5 w-3.5 shrink-0 text-[#2DD4BF]" />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-[#E3E4E8] truncate">
+                                <span className="truncate">{profile.name}</span>
+                                <span className="text-[#52555E]">·</span>
+                                <span className="font-mono text-[10px] text-[#5EEAD4] shrink-0">
+                                  {serviceCount} {serviceCount === 1 ? 'serviço' : 'serviços'}
+                                </span>
+                                {isCurrent && (
+                                  <span className="h-1.5 w-1.5 rounded-full bg-[#2DD4BF] shrink-0" />
+                                )}
+                              </div>
+                              <div className="font-mono text-[10px] text-[#6E727B] truncate">
+                                {profile.projectPath}
+                              </div>
+                            </div>
+                          </button>
+
+                          <div className="flex items-center gap-0.5 opacity-60 group-hover:opacity-100 transition shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleStartEditProfile(profile)}
+                              title="Editar perfil Mesh"
+                              className="h-6 w-6 inline-flex items-center justify-center rounded text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.08] cursor-pointer"
+                            >
+                              <Pencil className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onDeleteMeshProfile(profile.id)}
+                              title="Excluir perfil Mesh"
+                              className="h-6 w-6 inline-flex items-center justify-center rounded text-[#8A8F98] hover:text-[#FF9592] hover:bg-[#E5484D]/15 cursor-pointer"
+                            >
+                              <Trash2 className="h-3 w-3" />
+                            </button>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              )}
 
               {recentProjects.length > 0 && (
                 <div className="py-1.5">
@@ -469,6 +680,29 @@ export function TopBar({
             >
               <FlaskConical className="h-3.5 w-3.5" />
               <span className="hidden lg:inline">Tests</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenDiagnostics}
+              title={
+                diagnosticWarningCount > 0
+                  ? `Saúde Arquitetural: ${diagnosticWarningCount} alerta(s) Spring/arquiteturais detectados`
+                  : 'Saúde Arquitetural: nenhum warning detectado (clique para ver diagnósticos e ciclos)'
+              }
+              className={`h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] transition cursor-pointer ${
+                diagnosticWarningCount > 0
+                  ? 'bg-[#E5A93B]/12 text-[#EBC275] border border-[#E5A93B]/30 hover:bg-[#E5A93B]/20'
+                  : 'text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05]'
+              }`}
+            >
+              <HeartPulse className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Health</span>
+              {diagnosticWarningCount > 0 && (
+                <span className="rounded-full bg-[#E5A93B]/25 px-1.5 py-0.2 font-mono text-[10px] font-semibold text-[#F6D38A] tabular-nums">
+                  {diagnosticWarningCount}
+                </span>
+              )}
             </button>
 
             <button

@@ -1,6 +1,7 @@
 import { type FormEvent } from 'react';
-import { ArrowRight, FolderOpen, History, Loader2, Play, Search } from 'lucide-react';
+import { ArrowRight, FolderOpen, History, Layers, Loader2, Play, Search } from 'lucide-react';
 import type { MethodSummaryDto, ProjectStatusResponse } from '../types/api';
+import { type MeshProfile, getMeshProfileServiceCount } from '../utils/meshProfiles';
 import { getTypeRoleMeta } from '../utils/typeBadges';
 
 interface EntryPointsPanelProps {
@@ -8,9 +9,11 @@ interface EntryPointsPanelProps {
   entryPoints: MethodSummaryDto[];
   projectPathInput: string;
   recentProjects: string[];
+  meshProfiles: MeshProfile[];
   isLoadingProject: boolean;
   onProjectPathChange: (value: string) => void;
   onLoadProject: (path: string) => void;
+  onLoadMeshProfile: (profile: MeshProfile) => void;
   onEnterDemo: () => void;
   onSelectMethod: (method: MethodSummaryDto) => void;
   onOpenSearch: () => void;
@@ -21,9 +24,11 @@ export function EntryPointsPanel({
   entryPoints,
   projectPathInput,
   recentProjects,
+  meshProfiles,
   isLoadingProject,
   onProjectPathChange,
   onLoadProject,
+  onLoadMeshProfile,
   onEnterDemo,
   onSelectMethod,
   onOpenSearch,
@@ -94,6 +99,46 @@ export function EntryPointsPanel({
               </button>
             </div>
           </div>
+
+          {meshProfiles.length > 0 && (
+            <div className="border-t border-white/[0.06] bg-[#0C0D0F] py-2">
+              <div className="px-4 py-1 text-[10px] font-medium uppercase tracking-[0.06em] text-[#5C6066]">
+                Perfis de Mesh salvos
+              </div>
+              <ul>
+                {meshProfiles.map((profile) => {
+                  const count = getMeshProfileServiceCount(profile);
+                  return (
+                    <li key={profile.id}>
+                      <button
+                        type="button"
+                        onClick={() => onLoadMeshProfile(profile)}
+                        className="w-full px-4 py-2 text-left hover:bg-white/[0.04] transition flex items-center justify-between gap-3 cursor-pointer group"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <Layers className="h-3.5 w-3.5 shrink-0 text-[#2DD4BF]" />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[12px] font-medium text-[#E3E4E8] group-hover:text-[#F7F8F8] truncate">
+                                {profile.name}
+                              </span>
+                              <span className="rounded bg-[#2DD4BF]/12 px-1.5 py-0.5 font-mono text-[10px] text-[#5EEAD4] shrink-0">
+                                {count} {count === 1 ? 'serviço' : 'serviços'}
+                              </span>
+                            </div>
+                            <span className="block font-mono text-[10.5px] text-[#6E727B] truncate">
+                              {profile.projectPath}
+                            </span>
+                          </div>
+                        </div>
+                        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[#52555E] opacity-0 group-hover:opacity-100 transition" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
 
           {recentProjects.length > 0 && (
             <div className="border-t border-white/[0.06] bg-[#0C0D0F] py-2">

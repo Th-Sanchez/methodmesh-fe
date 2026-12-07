@@ -32,6 +32,7 @@ export interface ProjectStatsDto {
   methodCount: number;
   entryPointCount: number;
   warningCount: number;
+  diagnosticWarningCount?: number;
 }
 
 export interface MethodSummaryDto {

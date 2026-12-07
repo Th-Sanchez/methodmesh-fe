@@ -39,6 +39,9 @@ const TypeInspectorModal = lazy(() =>
 const TelemetryModal = lazy(() =>
   import('./components/TelemetryModal').then((m) => ({ default: m.TelemetryModal })),
 );
+const DiagnosticsModal = lazy(() =>
+  import('./components/DiagnosticsModal').then((m) => ({ default: m.DiagnosticsModal })),
+);
 
 export function App() {
   const [idePreference, setIdePreference] = useState<IdePreference>(() => getIdePreference());
@@ -47,6 +50,7 @@ export function App() {
   const [isPathFinderOpen, setIsPathFinderOpen] = useState(false);
   const [isGitDiffOpen, setIsGitDiffOpen] = useState(false);
   const [isTelemetryOpen, setIsTelemetryOpen] = useState(false);
+  const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [inspectedTypeFqn, setInspectedTypeFqn] = useState<string | null>(null);
@@ -142,6 +146,9 @@ export function App() {
         projectPathInput={workspace.projectPathInput}
         onProjectPathChange={workspace.setProjectPathInput}
         recentProjects={workspace.recentProjects}
+        meshProfiles={workspace.meshProfiles}
+        onSaveMeshProfile={workspace.handleSaveMeshProfile}
+        onDeleteMeshProfile={workspace.handleDeleteMeshProfile}
         isLoadingProject={workspace.isLoadingProject}
         isReloading={workspace.isReloading}
         apiOnline={workspace.apiOnline}
@@ -155,6 +162,7 @@ export function App() {
         onExitDemo={workspace.handleExitDemoMode}
         onReloadProject={() => void workspace.handleReloadProject()}
         onToggleIncludeTests={workspace.handleToggleIncludeTests}
+        onOpenDiagnostics={() => setIsDiagnosticsOpen(true)}
         onOpenSearch={() => setIsSearchOpen(true)}
         onOpenStacktrace={() => setIsStacktraceOpen(true)}
         onOpenPathFinder={() => setIsPathFinderOpen(true)}
@@ -244,9 +252,18 @@ export function App() {
               entryPoints={workspace.entryPoints}
               projectPathInput={workspace.projectPathInput}
               recentProjects={workspace.recentProjects}
+              meshProfiles={workspace.meshProfiles}
               isLoadingProject={workspace.isLoadingProject}
               onProjectPathChange={workspace.setProjectPathInput}
               onLoadProject={(path) => void workspace.handleLoadProject(path)}
+              onLoadMeshProfile={(profile) =>
+                void workspace.handleLoadProject(
+                  profile.projectPath,
+                  profile.additionalProjectPaths.length > 0
+                    ? profile.additionalProjectPaths
+                    : undefined,
+                )
+              }
               onEnterDemo={() => void workspace.handleEnterDemoMode()}
               onSelectMethod={(method) => void canvas.handleOpenRootMethod(method)}
               onOpenSearch={() => setIsSearchOpen(true)}
@@ -300,6 +317,14 @@ export function App() {
             hasExistingNodes={canvas.decoratedNodes.length > 0}
             onClose={() => setIsTelemetryOpen(false)}
             onApplyTelemetry={canvas.handleApplyTelemetry}
+          />
+        )}
+
+        {isDiagnosticsOpen && (
+          <DiagnosticsModal
+            isOpen={isDiagnosticsOpen}
+            onClose={() => setIsDiagnosticsOpen(false)}
+            onOpenMethod={(methodId, action) => void canvas.handleOpenMethodById(methodId, action)}
           />
         )}
 

@@ -30,6 +30,12 @@ import {
   upsertSavedFlow,
 } from '../utils/canvasStorage';
 import { buildShareableFlowJson, parseShareableFlowJson } from '../utils/exportFlow';
+import {
+  type MeshProfile,
+  deleteMeshProfile,
+  getMeshProfiles,
+  upsertMeshProfile,
+} from '../utils/meshProfiles';
 import { getRecentProjects, saveRecentProject } from '../utils/recentProjects';
 
 declare global {
@@ -83,6 +89,7 @@ export function useProjectWorkspace({
   const [entryPoints, setEntryPoints] = useState<MethodSummaryDto[]>([]);
   const [projectPathInput, setProjectPathInput] = useState('');
   const [recentProjects, setRecentProjects] = useState<string[]>(() => getRecentProjects());
+  const [meshProfiles, setMeshProfiles] = useState<MeshProfile[]>(() => getMeshProfiles());
   const [savedFlows, setSavedFlows] = useState<SavedFlow[]>([]);
   const [repoFlows, setRepoFlows] = useState<RepoFlowSummaryDto[]>([]);
 
@@ -392,6 +399,7 @@ export function useProjectWorkspace({
           indexedAt: result.indexedAt,
           stats: result.stats,
           includeTests: Boolean(result.includeTests),
+          additionalProjectPaths: result.additionalProjectPaths ?? [],
         });
         setEntryPoints(result.entryPoints);
         setRepoFlows(await listRepoFlows().catch(() => [] as RepoFlowSummaryDto[]));
@@ -507,6 +515,33 @@ export function useProjectWorkspace({
     [setActiveFlowId],
   );
 
+  const handleSaveMeshProfile = useCallback(
+    (input: {
+      id?: string | null;
+      name: string;
+      projectPath: string;
+      additionalProjectPaths: string[];
+    }) => {
+      const { profiles, saved } = upsertMeshProfile(input);
+      setMeshProfiles(profiles);
+      setBannerNotice(
+        `Perfil Mesh "${saved.name}" salvo (${1 + saved.additionalProjectPaths.length} ${
+          saved.additionalProjectPaths.length === 0 ? 'serviço' : 'serviços'
+        }).`,
+      );
+      return saved;
+    },
+    [setBannerNotice],
+  );
+
+  const handleDeleteMeshProfile = useCallback(
+    (profileId: string) => {
+      const next = deleteMeshProfile(profileId);
+      setMeshProfiles(next);
+    },
+    [],
+  );
+
   const handleImportSnapshot = useCallback(
     async (snapshot: CanvasSnapshot, importedProjectName: string | null) => {
       setBannerError(null);
@@ -527,6 +562,7 @@ export function useProjectWorkspace({
     projectPathInput,
     setProjectPathInput,
     recentProjects,
+    meshProfiles,
     savedFlows,
     repoFlows,
     isInitializing,
@@ -540,6 +576,8 @@ export function useProjectWorkspace({
     handleLoadProject,
     handleReloadProject,
     handleToggleIncludeTests,
+    handleSaveMeshProfile,
+    handleDeleteMeshProfile,
     handleSaveFlow,
     handleLoadFlow,
     handleDeleteFlow,

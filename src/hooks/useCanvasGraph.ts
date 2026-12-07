@@ -1008,6 +1008,44 @@ export function useCanvasGraph({
     [createFlowNode, onError, pulseNodeHighlight],
   );
 
+  const handleOpenMethodById = useCallback(
+    async (methodId: string, action: 'open' | 'expand' | 'impact' = 'open') => {
+      onError(null);
+      if (action === 'impact') {
+        await handleAnalyzeImpact(methodId);
+        return;
+      }
+      if (action === 'expand') {
+        await handleAutoExpand(methodId, 2);
+        return;
+      }
+
+      const existing = nodesRef.current.find((n) => n.id === methodId);
+      if (existing) {
+        pulseNodeHighlight(methodId);
+        setFocusNodeId(methodId);
+        return;
+      }
+
+      try {
+        const detail = await getMethodDetail(methodId);
+        pushHistory();
+        setNodes((prev) => {
+          if (prev.some((n) => n.id === detail.id)) {
+            return prev;
+          }
+          const position = computeRootNodePosition(prev);
+          return [...prev, createFlowNode(detail, position)];
+        });
+        pulseNodeHighlight(detail.id);
+        setFocusNodeId(detail.id);
+      } catch (err) {
+        onError(err instanceof Error ? err.message : 'Erro ao abrir método');
+      }
+    },
+    [createFlowNode, handleAnalyzeImpact, handleAutoExpand, onError, pulseNodeHighlight],
+  );
+
   const handleOpenAtLocation = useCallback(
     async (filePath: string, line: number) => {
       onError(null);
@@ -1609,6 +1647,7 @@ export function useCanvasGraph({
     handleCycleGroupBy,
     handleCloseNode,
     handleOpenRootMethod,
+    handleOpenMethodById,
     handleOpenAtLocation,
     handleFocusOpenNode,
     handleApplyPaths,
