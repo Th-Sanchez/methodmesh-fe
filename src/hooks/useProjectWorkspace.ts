@@ -38,6 +38,17 @@ import {
 } from '../utils/meshProfiles';
 import { getRecentProjects, saveRecentProject } from '../utils/recentProjects';
 
+function isLocalHostname(hostname: string): boolean {
+  const normalized = hostname.trim().toLowerCase();
+  return (
+    normalized === '' ||
+    normalized === 'localhost' ||
+    normalized === '127.0.0.1' ||
+    normalized === '::1' ||
+    normalized === '[::1]'
+  );
+}
+
 declare global {
   interface Window {
     __methodMeshIdeOpenFile?: (filePath: string, line: number) => void;
@@ -174,6 +185,11 @@ export function useProjectWorkspace({
         setRepoFlows([]);
       }
     } catch (err) {
+      const demoParam = urlParams.get('demo');
+      if (demoParam !== 'false' && !isLocalHostname(window.location.hostname)) {
+        await handleEnterDemoMode();
+        return;
+      }
       setApiOnline(false);
       setBannerError(
         err instanceof Error
