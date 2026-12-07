@@ -2,6 +2,8 @@ import type {
   AiAnalyzeRequest,
   AiAnalyzeResponse,
   ApiErrorResponse,
+  ArchitectureGroupBy,
+  ArchitectureMapResponse,
   DataFlowResponse,
   GitDiffResponse,
   GitRefsResponse,
@@ -321,6 +323,16 @@ export async function getProjectDiagnostics(): Promise<ProjectDiagnosticsRespons
     return (await loadDemoRuntime()).getDemoDiagnostics();
   }
   return requestJson<ProjectDiagnosticsResponse>('/api/project/diagnostics');
+}
+
+export async function getArchitectureMap(
+  groupBy?: ArchitectureGroupBy,
+): Promise<ArchitectureMapResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).getDemoArchitectureMap(groupBy);
+  }
+  const qs = groupBy ? `?groupBy=${encodeURIComponent(groupBy)}` : '';
+  return requestJson<ArchitectureMapResponse>(`/api/project/architecture/map${qs}`);
 }
 
 export async function analyzeTelemetryTrace(rawJson: string): Promise<TelemetryTraceResponse> {

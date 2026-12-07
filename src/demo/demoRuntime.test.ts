@@ -4,6 +4,7 @@ import {
   analyzeDemoTelemetryTrace,
   expandDemoMethodGraph,
   findDemoMethodPaths,
+  getDemoArchitectureMap,
   getDemoDiagnostics,
   getDemoInitialSnapshot,
   getDemoStatus,
@@ -47,5 +48,12 @@ describe('demoRuntime (zero-install playground)', () => {
 
     const telemetry = analyzeDemoTelemetryTrace();
     expect(telemetry.bottleneckMethodId).toBe(gatewayId);
+
+    const archMap = getDemoArchitectureMap('service');
+    expect(archMap.totalGroups).toBe(2);
+    expect(archMap.edges).toHaveLength(1);
+    expect(archMap.edges[0].crossServiceHttpCount).toBe(1);
+    expect(archMap.edges[0].crossServiceBrokerCount).toBe(1);
+    expect(archMap.edges[0].bridges).toHaveLength(2);
   });
 });

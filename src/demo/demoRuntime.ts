@@ -1,6 +1,11 @@
 import type {
   AiAnalyzeRequest,
   AiAnalyzeResponse,
+  ArchitectureBridgeDto,
+  ArchitectureGroupBy,
+  ArchitectureGroupEdgeDto,
+  ArchitectureGroupNodeDto,
+  ArchitectureMapResponse,
   DataFlowResponse,
   ExpandedEdgeDto,
   GitDiffResponse,
@@ -777,6 +782,140 @@ export function getDemoDiagnostics(): ProjectDiagnosticsResponse {
     infoCount: diagnostics.filter((d) => d.severity === 'INFO').length,
     packageCycles: [],
     diagnostics,
+  };
+}
+
+export function getDemoArchitectureMap(
+  requestedGroupBy?: ArchitectureGroupBy,
+): ArchitectureMapResponse {
+  const groupBy: ArchitectureGroupBy = requestedGroupBy ?? 'service';
+
+  const groupIdOf = (m: MethodDetailResponse): string => {
+    if (groupBy === 'package') {
+      return m.packageName || '(default)';
+    }
+    const normalized = m.filePath.replace(/\\/g, '/');
+    const srcIdx = normalized.indexOf('/src/');
+    if (srcIdx > 0) {
+      return normalized.slice(0, srcIdx);
+    }
+    return 'orders-service';
+  };
+
+  const groups = new Map<
+    string,
+    {
+      types: Set<string>;
+      methods: MethodDetailResponse[];
+      entryPoints: MethodSummaryDto[];
+      warningCount: number;
+    }
+  >();
+
+  for (const m of ALL_METHODS_LIST) {
+    const gid = groupIdOf(m);
+    let acc = groups.get(gid);
+    if (!acc) {
+      acc = { types: new Set(), methods: [], entryPoints: [], warningCount: 0 };
+      groups.set(gid, acc);
+    }
+    acc.types.add(m.declaringTypeFqn);
+    acc.methods.push(m);
+    if (m.isEntryPoint) {
+      acc.entryPoints.push(toSummary(m));
+    }
+    acc.warningCount += (m.diagnostics ?? []).filter((d) => d.severity === 'WARNING').length;
+  }
+
+  const edgesMap = new Map<string, ArchitectureGroupEdgeDto>();
+  const seenBridges = new Set<string>();
+
+  for (const src of ALL_METHODS_LIST) {
+    const srcGroup = groupIdOf(src);
+    for (const call of src.outgoingCalls) {
+      if (!call.isProjectCode) continue;
+      for (const rt of call.resolvedTargets) {
+        const tgt = METHOD_DETAILS[rt.methodId];
+        if (!tgt) continue;
+        const tgtGroup = groupIdOf(tgt);
+        if (srcGroup === tgtGroup) continue;
+
+        const bridgeKey = `${src.id}::${call.relativeLine}::${tgt.id}`;
+        if (seenBridges.has(bridgeKey)) continue;
+        seenBridges.add(bridgeKey);
+
+        const edgeId = `${srcGroup}->${tgtGroup}`;
+        let edge = edgesMap.get(edgeId);
+        if (!edge) {
+          edge = {
+            id: edgeId,
+            sourceGroupId: srcGroup,
+            targetGroupId: tgtGroup,
+            totalCount: 0,
+            directCallCount: 0,
+            eventCount: 0,
+            crossServiceHttpCount: 0,
+            crossServiceBrokerCount: 0,
+            bridges: [],
+          };
+          edgesMap.set(edgeId, edge);
+        }
+
+        let kind: ArchitectureBridgeDto['kind'] = 'DIRECT';
+        let detail: string | null = call.methodName;
+        if (call.resolutionKind === 'CROSS_SERVICE') {
+          if (tgt.entryPointKind === 'KAFKA' || tgt.entryPointKind === 'RABBIT') {
+            kind = 'CROSS_SERVICE_BROKER';
+            detail = tgt.entryPointKind === 'KAFKA' ? 'Kafka: orders.completed' : 'RabbitMQ';
+            edge.crossServiceBrokerCount += 1;
+          } else {
+            kind = 'CROSS_SERVICE_HTTP';
+            detail = tgt.httpRoute ?? 'HTTP';
+            edge.crossServiceHttpCount += 1;
+          }
+        } else if (call.resolutionKind === 'EVENT_LISTENER') {
+          kind = 'EVENT';
+          detail = 'Spring Event';
+          edge.eventCount += 1;
+        } else {
+          edge.directCallCount += 1;
+        }
+
+        edge.totalCount += 1;
+        edge.bridges.push({
+          sourceMethodId: src.id,
+          sourceClassName: src.className,
+          sourceMethodName: src.methodName,
+          relativeLine: call.relativeLine,
+          targetMethodId: tgt.id,
+          targetClassName: tgt.className,
+          targetMethodName: tgt.methodName,
+          kind,
+          detail,
+        });
+      }
+    }
+  }
+
+  const nodes: ArchitectureGroupNodeDto[] = [...groups.entries()].map(([id, acc]) => ({
+    id,
+    label: id,
+    kind: groupBy,
+    typeCount: acc.types.size,
+    methodCount: acc.methods.length,
+    entryPointCount: acc.entryPoints.length,
+    warningCount: acc.warningCount,
+    topEntryPoints: acc.entryPoints.slice(0, 6),
+  }));
+
+  const edges = [...edgesMap.values()];
+  return {
+    groupBy,
+    totalGroups: nodes.length,
+    totalEdges: edges.length,
+    totalBridges: edges.reduce((sum, e) => sum + e.totalCount, 0),
+    nodes,
+    edges,
   };
 }
 

@@ -15,6 +15,7 @@ import {
   LayoutGrid,
   Loader2,
   Maximize2,
+  Network,
   PanelLeft,
   Pencil,
   Redo2,
@@ -62,6 +63,7 @@ interface TopBarProps {
   onReloadProject: () => void;
   onToggleIncludeTests: () => void;
   onOpenDiagnostics: () => void;
+  onOpenArchitectureMap: () => void;
   onOpenSearch: () => void;
   onOpenStacktrace: () => void;
   onOpenPathFinder: () => void;
@@ -104,6 +106,7 @@ export function TopBar({
   onReloadProject,
   onToggleIncludeTests,
   onOpenDiagnostics,
+  onOpenArchitectureMap,
   onOpenSearch,
   onOpenStacktrace,
   onOpenPathFinder,
@@ -680,6 +683,16 @@ export function TopBar({
             >
               <FlaskConical className="h-3.5 w-3.5" />
               <span className="hidden lg:inline">Tests</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenArchitectureMap}
+              title="Mapa Macro de Arquitetura: serviços, módulos e pacotes com drill-down para métodos"
+              className="h-7 inline-flex items-center gap-1.5 rounded-md px-2 text-[12px] text-[#5EEAD4] hover:text-[#F7F8F8] hover:bg-[#2DD4BF]/12 transition cursor-pointer"
+            >
+              <Network className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Mapa</span>
             </button>
 
             <button

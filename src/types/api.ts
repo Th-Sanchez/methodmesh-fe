@@ -371,3 +371,55 @@ export interface TelemetryTraceResponse {
   methods: MethodTelemetryDto[];
   edges: ExpandedEdgeDto[];
 }
+
+export type ArchitectureGroupBy = 'service' | 'module' | 'package';
+
+export type ArchitectureBridgeKind =
+  | 'DIRECT'
+  | 'EVENT'
+  | 'CROSS_SERVICE_HTTP'
+  | 'CROSS_SERVICE_BROKER';
+
+export interface ArchitectureGroupNodeDto {
+  id: string;
+  label: string;
+  kind: ArchitectureGroupBy;
+  typeCount: number;
+  methodCount: number;
+  entryPointCount: number;
+  warningCount: number;
+  topEntryPoints: MethodSummaryDto[];
+}
+
+export interface ArchitectureBridgeDto {
+  sourceMethodId: string;
+  sourceClassName: string;
+  sourceMethodName: string;
+  relativeLine: number;
+  targetMethodId: string;
+  targetClassName: string;
+  targetMethodName: string;
+  kind: ArchitectureBridgeKind;
+  detail: string | null;
+}
+
+export interface ArchitectureGroupEdgeDto {
+  id: string;
+  sourceGroupId: string;
+  targetGroupId: string;
+  totalCount: number;
+  directCallCount: number;
+  eventCount: number;
+  crossServiceHttpCount: number;
+  crossServiceBrokerCount: number;
+  bridges: ArchitectureBridgeDto[];
+}
+
+export interface ArchitectureMapResponse {
+  groupBy: ArchitectureGroupBy;
+  totalGroups: number;
+  totalEdges: number;
+  totalBridges: number;
+  nodes: ArchitectureGroupNodeDto[];
+  edges: ArchitectureGroupEdgeDto[];
+}

@@ -42,6 +42,9 @@ const TelemetryModal = lazy(() =>
 const DiagnosticsModal = lazy(() =>
   import('./components/DiagnosticsModal').then((m) => ({ default: m.DiagnosticsModal })),
 );
+const ArchitectureMapModal = lazy(() =>
+  import('./components/ArchitectureMapModal').then((m) => ({ default: m.ArchitectureMapModal })),
+);
 
 export function App() {
   const [idePreference, setIdePreference] = useState<IdePreference>(() => getIdePreference());
@@ -51,6 +54,7 @@ export function App() {
   const [isGitDiffOpen, setIsGitDiffOpen] = useState(false);
   const [isTelemetryOpen, setIsTelemetryOpen] = useState(false);
   const [isDiagnosticsOpen, setIsDiagnosticsOpen] = useState(false);
+  const [isArchitectureMapOpen, setIsArchitectureMapOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [inspectedTypeFqn, setInspectedTypeFqn] = useState<string | null>(null);
@@ -163,6 +167,7 @@ export function App() {
         onReloadProject={() => void workspace.handleReloadProject()}
         onToggleIncludeTests={workspace.handleToggleIncludeTests}
         onOpenDiagnostics={() => setIsDiagnosticsOpen(true)}
+        onOpenArchitectureMap={() => setIsArchitectureMapOpen(true)}
         onOpenSearch={() => setIsSearchOpen(true)}
         onOpenStacktrace={() => setIsStacktraceOpen(true)}
         onOpenPathFinder={() => setIsPathFinderOpen(true)}
@@ -325,6 +330,18 @@ export function App() {
             isOpen={isDiagnosticsOpen}
             onClose={() => setIsDiagnosticsOpen(false)}
             onOpenMethod={(methodId, action) => void canvas.handleOpenMethodById(methodId, action)}
+          />
+        )}
+
+        {isArchitectureMapOpen && (
+          <ArchitectureMapModal
+            isOpen={isArchitectureMapOpen}
+            hasExistingNodes={canvas.decoratedNodes.length > 0}
+            onClose={() => setIsArchitectureMapOpen(false)}
+            onOpenBridges={(bridges, replaceCanvas) =>
+              void canvas.handleOpenArchitectureBridges(bridges, replaceCanvas)
+            }
+            onOpenEntryPoint={(method) => void canvas.handleOpenRootMethod(method)}
           />
         )}
 

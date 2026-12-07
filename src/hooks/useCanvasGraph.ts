@@ -42,6 +42,7 @@ import type {
   ActiveTraceSummary,
 } from '../components/StatusBanners';
 import type {
+  ArchitectureBridgeDto,
   GitDiffResponse,
   MethodDetailResponse,
   MethodPathsResponse,
@@ -1046,6 +1047,73 @@ export function useCanvasGraph({
     [createFlowNode, handleAnalyzeImpact, handleAutoExpand, onError, pulseNodeHighlight],
   );
 
+  const handleOpenArchitectureBridges = useCallback(
+    async (bridges: ArchitectureBridgeDto[], replaceCanvas = false) => {
+      if (bridges.length === 0) {
+        return;
+      }
+      onError(null);
+      onNotice(null);
+
+      try {
+        const uniqueIds = new Set<string>();
+        for (const b of bridges) {
+          uniqueIds.add(b.sourceMethodId);
+          uniqueIds.add(b.targetMethodId);
+        }
+
+        const baseNodes = replaceCanvas ? [] : [...nodesRef.current];
+        const baseEdges = replaceCanvas ? [] : [...edgesRef.current];
+
+        const missingIds = [...uniqueIds].filter(
+          (id) => !baseNodes.some((existing) => existing.id === id),
+        );
+        const fetchedDetails = await Promise.all(missingIds.map((id) => getMethodDetail(id)));
+
+        for (const detail of fetchedDetails) {
+          if (!baseNodes.some((n) => n.id === detail.id)) {
+            baseNodes.push(createFlowNode(detail, computeRootNodePosition(baseNodes)));
+          }
+        }
+
+        for (const b of bridges) {
+          const isAsyncEvent = b.kind === 'EVENT';
+          const isCrossService =
+            b.kind === 'CROSS_SERVICE_HTTP' || b.kind === 'CROSS_SERVICE_BROKER';
+          const edge = buildEdge(b.sourceMethodId, b.relativeLine, b.targetMethodId, {
+            isAsyncEvent,
+            isCrossService,
+          });
+          if (!baseEdges.some((e) => e.id === edge.id)) {
+            baseEdges.push(edge);
+          }
+        }
+
+        const laidOut = autoLayoutGraph(baseNodes, baseEdges);
+        pushHistory();
+        setNodes(laidOut);
+        setEdges(baseEdges);
+        if (replaceCanvas) {
+          setNoteNodes([]);
+          setCollapsedNodeIds(new Set());
+          onActiveFlowCleared();
+          setTraceInfoByNodeId({});
+          setActiveTraceSummary(null);
+        }
+        setFitViewNonce((n) => n + 1);
+        pulseNodeHighlight(bridges[0].targetMethodId);
+        onNotice(
+          bridges.length === 1
+            ? `Ponte aberta no Canvas: ${bridges[0].sourceClassName}#${bridges[0].sourceMethodName} → ${bridges[0].targetClassName}#${bridges[0].targetMethodName}.`
+            : `${bridges.length} pontes abertas no Canvas de Métodos.`,
+        );
+      } catch (err) {
+        onError(err instanceof Error ? err.message : 'Erro ao abrir pontes no Canvas');
+      }
+    },
+    [createFlowNode, onActiveFlowCleared, onError, onNotice, pulseNodeHighlight],
+  );
+
   const handleOpenAtLocation = useCallback(
     async (filePath: string, line: number) => {
       onError(null);
@@ -1648,6 +1716,7 @@ export function useCanvasGraph({
     handleCloseNode,
     handleOpenRootMethod,
     handleOpenMethodById,
+    handleOpenArchitectureBridges,
     handleOpenAtLocation,
     handleFocusOpenNode,
     handleApplyPaths,
