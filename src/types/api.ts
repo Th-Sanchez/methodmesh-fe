@@ -52,6 +52,9 @@ export interface MethodSummaryDto {
   filePath: string;
   startLine: number;
   endLine: number;
+  isTrivialAccessor?: boolean;
+  isReadOnly?: boolean;
+  externalArtifact?: string | null;
 }
 
 export interface ProjectLoadResponse {
@@ -119,6 +122,9 @@ export interface TypeSummaryDto {
   filePath: string;
   startLine: number;
   endLine: number;
+  isTrivialAccessor?: boolean;
+  isReadOnly?: boolean;
+  externalArtifact?: string | null;
 }
 
 export interface TypeDetailResponse {
@@ -235,6 +241,9 @@ export interface MethodDetailResponse {
   classFields: ClassFieldDto[];
   referencedTypes: TypeSummaryDto[];
   diagnostics?: MethodDiagnosticDto[];
+  isTrivialAccessor?: boolean;
+  isReadOnly?: boolean;
+  externalArtifact?: string | null;
 }
 
 export interface MethodDiagnosticDto {

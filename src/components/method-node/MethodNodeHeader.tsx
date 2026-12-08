@@ -134,7 +134,7 @@ interface MethodNodeHeaderProps {
   onExpandCaller: (targetMethodId: string, callerMethodId: string) => void;
   onExpandAllCallers: (targetMethodId: string, callerMethodIds: string[]) => void;
   onAnalyzeImpact: (targetMethodId: string) => void;
-  onAutoExpand: (methodId: string, maxDepth: number) => void;
+  onAutoExpand: (methodId: string, maxDepth: number, includeTrivialAccessors?: boolean) => void;
   onInspectType: (typeFqn: string) => void;
   onTraceDataFlow: (methodId: string, symbol: string) => void;
   onOpenInIde: (filePath: string, line: number) => void;
@@ -213,6 +213,7 @@ export function MethodNodeHeader({
   }, [dbAccesses]);
   const hasWarningDiagnostic = diagnostics.some((d) => d.severity === 'WARNING');
   const [customSymbol, setCustomSymbol] = useState('');
+  const [includeTrivialAccessors, setIncludeTrivialAccessors] = useState(false);
   const paramNames = useMemo(() => extractMethodParamNames(method), [method]);
   const fieldNames = useMemo(() => (method.classFields ?? []).map((f) => f.name).slice(0, 8), [method.classFields]);
   const role = getTypeRoleMeta(method.typeKind, method.typeAnnotations);
@@ -285,6 +286,18 @@ export function MethodNodeHeader({
             <span className="text-[#5C6066]">#</span>
             <span>{method.signature}</span>
           </span>
+          {method.isReadOnly && (
+            <span
+              title={
+                method.externalArtifact
+                  ? `Dependência externa somente leitura (${method.externalArtifact})`
+                  : 'Dependência externa somente leitura'
+              }
+              className="shrink-0 rounded border border-white/[0.16] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.04em] text-[#B4B8C2]"
+            >
+              LIB · read-only
+            </span>
+          )}
           {traceInfo?.isOriginFrame && (
             <span
               title={traceInfo.exceptionHeader ?? 'Origem da exceção na stacktrace'}
@@ -569,7 +582,7 @@ export function MethodNodeHeader({
             </button>
 
             {expandMenuOpen && (
-              <div className="nodrag nowheel absolute right-0 top-full z-50 mt-1.5 w-48 rounded-lg border border-white/[0.1] bg-[#16171B] shadow-[0_18px_48px_rgba(0,0,0,0.78)] overflow-hidden py-1 font-sans">
+              <div className="nodrag nowheel absolute right-0 top-full z-50 mt-1.5 w-56 rounded-lg border border-white/[0.1] bg-[#16171B] shadow-[0_18px_48px_rgba(0,0,0,0.78)] overflow-hidden py-1 font-sans">
                 <div className="px-3 py-1 text-[10px] font-medium uppercase tracking-[0.06em] text-[#5C6066]">
                   Auto-expandir fluxo
                 </div>
@@ -579,7 +592,7 @@ export function MethodNodeHeader({
                     type="button"
                     onClick={() => {
                       onCloseExpandMenu();
-                      onAutoExpand(method.id, opt.depth);
+                      onAutoExpand(method.id, opt.depth, includeTrivialAccessors);
                     }}
                     className="w-full px-3 py-1.5 text-left hover:bg-white/[0.05] transition flex items-center justify-between text-[12px] text-[#E3E4E8] cursor-pointer"
                   >
@@ -587,6 +600,15 @@ export function MethodNodeHeader({
                     <span className="font-mono text-[10px] text-[#5C6066]">{opt.hint}</span>
                   </button>
                 ))}
+                <label className="mt-1 border-t border-white/[0.07] px-3 py-1.5 flex items-center gap-2 text-[11px] text-[#8A8F98] hover:text-[#E3E4E8] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={includeTrivialAccessors}
+                    onChange={(e) => setIncludeTrivialAccessors(e.target.checked)}
+                    className="accent-[#5E6AD2] rounded cursor-pointer"
+                  />
+                  Incluir getters/setters padrão
+                </label>
               </div>
             )}
           </div>

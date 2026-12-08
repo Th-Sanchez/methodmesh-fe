@@ -75,7 +75,7 @@ export interface MethodNodeData extends Record<string, unknown> {
   onExpandCaller: (targetMethodId: string, callerMethodId: string) => void;
   onExpandAllCallers: (targetMethodId: string, callerMethodIds: string[]) => void;
   onAnalyzeImpact: (targetMethodId: string) => void;
-  onAutoExpand: (methodId: string, maxDepth: number) => void;
+  onAutoExpand: (methodId: string, maxDepth: number, includeTrivialAccessors?: boolean) => void;
   onInspectType: (typeFqn: string) => void;
   onTraceDataFlow: (methodId: string, symbol: string) => void;
   onOpenInIde: (filePath: string, line: number) => void;

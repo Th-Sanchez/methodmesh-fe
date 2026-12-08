@@ -33,6 +33,10 @@ function getDataFlowRoleShort(role: DataFlowRole): string {
 function getCallTooltip(call: OutgoingCallDto): string {
   const first = call.resolvedTargets[0];
   switch (call.resolutionKind) {
+    case 'EXTERNAL':
+      return call.targetMethodId
+        ? `Dependência externa (somente leitura) — clique para inspecionar ${call.targetMethodId}`
+        : `Dependência externa: ${call.methodName}`;
     case 'CROSS_SERVICE':
       if (call.resolvedTargets.length > 1) {
         return `Cross-Service Mesh (${call.resolvedTargets.length} destinos) — clique para escolher`;
@@ -238,9 +242,10 @@ export function MethodCodeBody({
                     }
 
                     const call = seg.call;
-                    const isExpanded = call.resolvedTargets.some((t) =>
-                      expandedSet.has(t.methodId),
-                    );
+                    const isExternalLib = !call.isProjectCode && call.resolutionKind === 'EXTERNAL';
+                    const isExpanded =
+                      call.resolvedTargets.some((t) => expandedSet.has(t.methodId)) ||
+                      (isExternalLib && Boolean(call.targetMethodId && expandedSet.has(call.targetMethodId)));
                     const isLoadingThis = loadingCallId === `${method.id}::${call.callId}`;
                     const isMulti =
                       call.resolutionKind === 'INTERFACE_MULTI_IMPL' &&
@@ -258,19 +263,23 @@ export function MethodCodeBody({
                           onCallClick(call);
                         }}
                         className={`nodrag inline-flex items-center gap-1 rounded-[3px] px-0.5 -mx-0.5 transition cursor-pointer underline underline-offset-[3px] ${
-                          isCrossService
+                          isExternalLib
                             ? isExpanded
-                              ? 'decoration-dashed decoration-[#2DD4BF] bg-[#2DD4BF]/15 hover:bg-[#2DD4BF]/25'
-                              : 'decoration-dashed decoration-[#2DD4BF]/80 hover:decoration-[#2DD4BF] hover:bg-[#2DD4BF]/10'
-                            : isEvent
+                              ? 'decoration-dotted decoration-[#9A9FA9] bg-white/[0.08] hover:bg-white/[0.12]'
+                              : 'decoration-dotted decoration-[#6E727B]/75 hover:decoration-[#B4B8C2] hover:bg-white/[0.05]'
+                            : isCrossService
                               ? isExpanded
-                                ? 'decoration-dashed decoration-[#9D7CD8] bg-[#9D7CD8]/15 hover:bg-[#9D7CD8]/25'
-                                : 'decoration-dashed decoration-[#9D7CD8]/75 hover:decoration-[#9D7CD8] hover:bg-white/[0.06]'
-                              : isExpanded
-                                ? 'decoration-[#5E6AD2] bg-[#5E6AD2]/15 hover:bg-[#5E6AD2]/25'
-                                : isMulti
-                                  ? 'decoration-[#E5A93B]/65 hover:decoration-[#E5A93B] hover:bg-white/[0.06]'
-                                  : 'decoration-white/25 hover:decoration-[#5E6AD2] hover:bg-white/[0.06]'
+                                ? 'decoration-dashed decoration-[#2DD4BF] bg-[#2DD4BF]/15 hover:bg-[#2DD4BF]/25'
+                                : 'decoration-dashed decoration-[#2DD4BF]/80 hover:decoration-[#2DD4BF] hover:bg-[#2DD4BF]/10'
+                              : isEvent
+                                ? isExpanded
+                                  ? 'decoration-dashed decoration-[#9D7CD8] bg-[#9D7CD8]/15 hover:bg-[#9D7CD8]/25'
+                                  : 'decoration-dashed decoration-[#9D7CD8]/75 hover:decoration-[#9D7CD8] hover:bg-white/[0.06]'
+                                : isExpanded
+                                  ? 'decoration-[#5E6AD2] bg-[#5E6AD2]/15 hover:bg-[#5E6AD2]/25'
+                                  : isMulti
+                                    ? 'decoration-[#E5A93B]/65 hover:decoration-[#E5A93B] hover:bg-white/[0.06]'
+                                    : 'decoration-white/25 hover:decoration-[#5E6AD2] hover:bg-white/[0.06]'
                         }`}
                         style={{ color: seg.color }}
                       >

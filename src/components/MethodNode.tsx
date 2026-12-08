@@ -8,6 +8,29 @@ import { ClassContextPanel } from './method-node/ClassContextPanel';
 import { MethodCodeBody } from './method-node/MethodCodeBody';
 import { MethodNodeHeader } from './method-node/MethodNodeHeader';
 
+const JDK_EXTERNAL_PREFIXES = [
+  'java.',
+  'javax.',
+  'jakarta.',
+  'sun.',
+  'com.sun.',
+  'jdk.',
+  'kotlin.',
+  'org.w3c.',
+  'org.xml.',
+];
+
+function isInspectableExternalCall(call: OutgoingCallDto): boolean {
+  if (call.isProjectCode || call.resolutionKind !== 'EXTERNAL' || !call.targetMethodId) {
+    return false;
+  }
+  const fqn = call.targetMethodId.split('#')[0] ?? '';
+  if (!fqn.includes('.')) {
+    return false;
+  }
+  return !JDK_EXTERNAL_PREFIXES.some((prefix) => fqn.startsWith(prefix));
+}
+
 function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) {
   const {
     method,
@@ -66,7 +89,9 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
   const projectCallsByLine = useMemo(() => {
     const map = new Map<number, OutgoingCallDto[]>();
     for (const call of method.outgoingCalls) {
-      if (!call.isProjectCode || call.resolvedTargets.length === 0) {
+      const isClickableProject = call.isProjectCode && call.resolvedTargets.length > 0;
+      const isClickableExternal = isInspectableExternalCall(call);
+      if (!isClickableProject && !isClickableExternal) {
         continue;
       }
       const existing = map.get(call.relativeLine);
@@ -78,6 +103,11 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
     }
     return map;
   }, [method.outgoingCalls]);
+
+  const hasOutgoingProjectCalls = useMemo(
+    () => method.outgoingCalls.some((call) => call.isProjectCode && call.resolvedTargets.length > 0),
+    [method.outgoingCalls],
+  );
 
   const allSourceHandleLineSet = useMemo(() => {
     const set = new Set<number>(projectCallsByLine.keys());
@@ -163,14 +193,15 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
       return;
     }
     const target = call.resolvedTargets[0];
-    if (!target) {
+    const targetMethodId = target?.methodId ?? (isInspectableExternalCall(call) ? call.targetMethodId : null);
+    if (!targetMethodId) {
       return;
     }
     setActiveMultiCall(null);
     onExpandTarget(
       method.id,
       call.relativeLine,
-      target.methodId,
+      targetMethodId,
       call.callId,
       isAsyncEvent,
       isCrossService,
@@ -211,7 +242,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
         isCollapsed={isCollapsed}
         isSpotlighted={isSpotlighted}
         hasChildNodes={hasChildNodes}
-        hasOutgoingProjectCalls={projectCallsByLine.size > 0}
+        hasOutgoingProjectCalls={hasOutgoingProjectCalls}
         hasClassContext={hasClassContext}
         expandedSet={expandedSet}
         allSourceHandleLines={allSourceHandleLines}

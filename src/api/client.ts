@@ -184,6 +184,7 @@ export async function expandMethodGraph(
   methodId: string,
   maxDepth = 2,
   maxNodes = 30,
+  includeTrivialAccessors = false,
 ): Promise<MethodExpandResponse> {
   if (demoModeEnabled) {
     return (await loadDemoRuntime()).expandDemoMethodGraph(methodId, maxDepth, maxNodes);
@@ -193,6 +194,9 @@ export async function expandMethodGraph(
     maxDepth: String(maxDepth),
     maxNodes: String(maxNodes),
   });
+  if (includeTrivialAccessors) {
+    searchParams.set('includeTrivialAccessors', 'true');
+  }
   return requestJson<MethodExpandResponse>(`/api/methods/expand?${searchParams.toString()}`);
 }
 

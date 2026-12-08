@@ -426,7 +426,7 @@ export function useCanvasGraph({
   const expandAllCallersRef = useRef<(targetMethodId: string, callerMethodIds: string[]) => void>(
     () => {},
   );
-  const autoExpandRef = useRef<(methodId: string, maxDepth: number) => void>(() => {});
+  const autoExpandRef = useRef<(methodId: string, maxDepth: number, includeTrivialAccessors?: boolean) => void>(() => {});
   const analyzeImpactRef = useRef<(methodId: string) => void>(() => {});
   const traceDataFlowRef = useRef<(methodId: string, symbol: string) => void>(() => {});
 
@@ -461,7 +461,8 @@ export function useCanvasGraph({
         onExpandCaller: (tgt, caller) => expandCallerRef.current(tgt, caller),
         onExpandAllCallers: (tgt, callers) => expandAllCallersRef.current(tgt, callers),
         onAnalyzeImpact: (mid) => analyzeImpactRef.current(mid),
-        onAutoExpand: (mid, depth) => autoExpandRef.current(mid, depth),
+        onAutoExpand: (mid, depth, includeTrivialAccessors) =>
+          autoExpandRef.current(mid, depth, includeTrivialAccessors),
         onInspectType,
         onTraceDataFlow: (mid, sym) => traceDataFlowRef.current(mid, sym),
         onOpenInIde,
@@ -512,6 +513,19 @@ export function useCanvasGraph({
       setLoadingCallId(loadingKey);
       try {
         const detail = await getMethodDetail(targetMethodId);
+        // External methods may resolve to an inherited/concrete canonical id slightly different from placeholder signature
+        const resolvedEdge =
+          detail.id !== targetMethodId
+            ? buildEdge(sourceMethodId, relativeLine, detail.id, { isAsyncEvent, isCrossService })
+            : nextEdge;
+        if (detail.id !== targetMethodId) {
+          setEdges((prev) => {
+            const filtered = prev.filter((e) => e.id !== nextEdge.id);
+            return filtered.some((e) => e.id === resolvedEdge.id)
+              ? filtered
+              : [...filtered, resolvedEdge];
+          });
+        }
         pushHistory();
         setNodes((prev) => {
           if (prev.some((n) => n.id === detail.id)) {
@@ -527,6 +541,7 @@ export function useCanvasGraph({
         pulseNodeHighlight(detail.id);
         setFocusNodeId(detail.id);
       } catch (err) {
+        setEdges((prev) => prev.filter((e) => e.id !== nextEdge.id));
         onError(err instanceof Error ? err.message : 'Erro ao abrir método chamado');
       } finally {
         setLoadingCallId((current) => (current === loadingKey ? null : current));
@@ -719,13 +734,13 @@ export function useCanvasGraph({
   );
 
   const handleAutoExpand = useCallback(
-    async (methodId: string, maxDepth: number) => {
+    async (methodId: string, maxDepth: number, includeTrivialAccessors = false) => {
       onError(null);
       onNotice(null);
       setExpandingNodeId(methodId);
 
       try {
-        const response = await expandMethodGraph(methodId, maxDepth, 30);
+        const response = await expandMethodGraph(methodId, maxDepth, 30, includeTrivialAccessors);
         pushHistory();
 
         const nextEdges = [...edgesRef.current];
@@ -869,8 +884,8 @@ export function useCanvasGraph({
     setActiveImpactSummary(null);
   }, []);
 
-  autoExpandRef.current = (mid, depth) => {
-    void handleAutoExpand(mid, depth);
+  autoExpandRef.current = (mid, depth, includeTrivialAccessors) => {
+    void handleAutoExpand(mid, depth, includeTrivialAccessors);
   };
   analyzeImpactRef.current = (mid) => {
     void handleAnalyzeImpact(mid);
