@@ -12,6 +12,7 @@ import {
   RefreshCw,
   Repeat,
   Search,
+  ShieldAlert,
   X,
 } from 'lucide-react';
 import { getProjectDiagnostics } from '../api/client';
@@ -33,7 +34,16 @@ const KNOWN_CODES: Array<{ code: string; label: string }> = [
   { code: 'JPA_EAGER_COLLECTION', label: 'Coleção JPA EAGER' },
   { code: 'TX_MISSING_READ_ONLY', label: '@Transactional sem readOnly' },
   { code: 'PACKAGE_CYCLE', label: 'Ciclo de Pacotes' },
+  { code: 'SENSITIVE_DATA_IN_LOG', label: 'Dado sensível / PII em log' },
+  { code: 'SECURITY_CONTEXT_LOST_IN_ASYNC', label: 'SecurityContext perdido em Async' },
+  { code: 'ENDPOINT_WITHOUT_AUTH', label: 'Endpoint sem anotação de Auth' },
 ];
+
+const SECURITY_CODES = new Set([
+  'SENSITIVE_DATA_IN_LOG',
+  'SECURITY_CONTEXT_LOST_IN_ASYNC',
+  'ENDPOINT_WITHOUT_AUTH',
+]);
 
 export function DiagnosticsModal({
   isOpen,
@@ -46,6 +56,7 @@ export function DiagnosticsModal({
   const [error, setError] = useState<string | null>(null);
   const [severityFilter, setSeverityFilter] = useState<SeverityFilter>('ALL');
   const [codeFilter, setCodeFilter] = useState<string>('ALL');
+  const [onlySecurity, setOnlySecurity] = useState(false);
   const [query, setQuery] = useState('');
 
   const loadDiagnostics = useCallback(async () => {
@@ -102,12 +113,22 @@ export function DiagnosticsModal({
     }));
   }, [data]);
 
+  const securityCount = useMemo(() => {
+    if (!data) {
+      return 0;
+    }
+    return data.diagnostics.filter((item) => SECURITY_CODES.has(item.code)).length;
+  }, [data]);
+
   const filteredDiagnostics = useMemo<MethodDiagnosticDto[]>(() => {
     if (!data) {
       return [];
     }
     const normalizedQuery = query.trim().toLowerCase();
     return data.diagnostics.filter((item) => {
+      if (onlySecurity && !SECURITY_CODES.has(item.code)) {
+        return false;
+      }
       if (severityFilter !== 'ALL' && item.severity !== severityFilter) {
         return false;
       }
@@ -123,7 +144,7 @@ export function DiagnosticsModal({
       }
       return true;
     });
-  }, [data, severityFilter, codeFilter, query]);
+  }, [data, onlySecurity, severityFilter, codeFilter, query]);
 
   if (!isOpen) {
     return null;
@@ -155,7 +176,7 @@ export function DiagnosticsModal({
                 Saúde Arquitetural do Projeto
               </h2>
               <p className="text-[11px] text-[#8A8F98] truncate">
-                Armadilhas Spring (@Transactional, N+1 em loops, HTTP síncrono) e ciclos de pacotes
+                Armadilhas Spring (@Transactional, N+1, HTTP síncrono), ciclos de pacotes e Segurança &amp; LGPD
               </p>
             </div>
           </div>
@@ -225,6 +246,20 @@ export function DiagnosticsModal({
                   <Info className="h-3 w-3" />
                   <span>INFO</span>
                   <span className="font-mono text-[10.5px] opacity-85">{data.infoCount}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOnlySecurity((prev) => !prev)}
+                  title="Filtrar apenas diagnósticos de Segurança e LGPD"
+                  className={`h-7 px-2.5 rounded-md text-[11.5px] font-medium transition cursor-pointer inline-flex items-center gap-1.5 ${
+                    onlySecurity
+                      ? 'bg-[#EF4444]/20 text-[#FCA5A5] border border-[#EF4444]/45'
+                      : 'text-[#FDA4AF]/80 hover:text-[#FCA5A5] border border-transparent hover:bg-[#EF4444]/10'
+                  }`}
+                >
+                  <ShieldAlert className="h-3 w-3" />
+                  <span>Somente Segurança</span>
+                  <span className="font-mono text-[10.5px] opacity-85">{securityCount}</span>
                 </button>
               </div>
 

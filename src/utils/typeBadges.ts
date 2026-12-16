@@ -126,7 +126,14 @@ export function getEffectBadgeClasses(badge: string): string {
   if (badge.startsWith('@FeignClient') || badge === '@HttpExchange' || badge.startsWith('HTTP:')) {
     return 'border-[#D08770]/40 bg-[#D08770]/12 text-[#F0B49E]';
   }
-  if (badge.startsWith('@PreAuthorize') || badge === '@Secured' || badge === '@RolesAllowed') {
+  if (
+    badge.startsWith('@PreAuthorize') ||
+    badge.startsWith('@PostAuthorize') ||
+    badge === '@Secured' ||
+    badge === '@RolesAllowed' ||
+    badge === '@PermitAll' ||
+    badge === '@DenyAll'
+  ) {
     return 'border-[#E5A93B]/35 bg-[#E5A93B]/10 text-[#EBC275]';
   }
   if (badge.startsWith('@Cache') || badge === '@Retryable' || badge === '@Test') {
