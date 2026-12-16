@@ -9,6 +9,8 @@ import type {
   GitDiffResponse,
   GitRefsResponse,
   HealthResponse,
+  IdeOpenResponse,
+  InitConfigResponse,
   MethodDetailResponse,
   MethodExpandResponse,
   MethodImpactResponse,
@@ -131,6 +133,38 @@ export async function reloadProject(includeTests?: boolean): Promise<ProjectLoad
     includeTests === undefined ? '' : `?includeTests=${includeTests ? 'true' : 'false'}`;
   return requestJson<ProjectLoadResponse>(`/api/project/reload${qs}`, {
     method: 'POST',
+  });
+}
+
+export async function initProjectConfig(): Promise<InitConfigResponse> {
+  if (demoModeEnabled) {
+    return {
+      created: false,
+      configPath: '.methodmesh/config.json',
+      content: '{}',
+    };
+  }
+  return requestJson<InitConfigResponse>('/api/project/config/init', {
+    method: 'POST',
+  });
+}
+
+export async function openFileInIdeApi(
+  ide: 'idea' | 'vscode',
+  filePath: string,
+  line: number,
+): Promise<IdeOpenResponse> {
+  if (demoModeEnabled) {
+    return {
+      opened: false,
+      method: 'demo',
+      resolvedPath: null,
+      message: 'Modo Demo: abertura local na IDE indisponível sem backend.',
+    };
+  }
+  return requestJson<IdeOpenResponse>('/api/project/ide/open', {
+    method: 'POST',
+    body: JSON.stringify({ ide, filePath, line: Math.max(1, line) }),
   });
 }
 

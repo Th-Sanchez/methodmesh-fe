@@ -67,6 +67,11 @@ export interface ProjectLoadResponse {
   warnings: string[];
   includeTests?: boolean;
   additionalProjectPaths?: string[];
+  configLoaded?: boolean;
+  configPath?: string | null;
+  configWarnings?: string[];
+  loadedFromCache?: boolean;
+  indexDurationMs?: number;
 }
 
 export interface ProjectStatusResponse {
@@ -78,6 +83,24 @@ export interface ProjectStatusResponse {
   stats: ProjectStatsDto | null;
   includeTests?: boolean;
   additionalProjectPaths?: string[];
+  configLoaded?: boolean;
+  configPath?: string | null;
+  configWarnings?: string[];
+  loadedFromCache?: boolean;
+  indexDurationMs?: number;
+}
+
+export interface InitConfigResponse {
+  created: boolean;
+  configPath: string;
+  content: string;
+}
+
+export interface IdeOpenResponse {
+  opened: boolean;
+  method: string;
+  resolvedPath: string | null;
+  message: string;
 }
 
 export interface MethodSearchResponse {

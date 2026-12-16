@@ -154,7 +154,7 @@ export function SpatialCanvas({
             ).minimapColor;
           }}
           maskColor="rgba(8, 9, 10, 0.72)"
-          className="!m-4"
+          className="!m-4 hidden sm:block"
         />
       </ReactFlow>
     </div>

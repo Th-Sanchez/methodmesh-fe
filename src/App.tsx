@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ReactFlowProvider } from '@xyflow/react';
 import { Loader2 } from 'lucide-react';
+import { openFileInIdeApi } from './api/client';
 import { SpatialCanvas } from './canvas/SpatialCanvas';
 import { EntryPointsPanel } from './components/EntryPointsPanel';
 import { LeftSidebar } from './components/LeftSidebar';
@@ -58,10 +59,29 @@ export function App() {
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isAiOpen, setIsAiOpen] = useState(false);
   const [inspectedTypeFqn, setInspectedTypeFqn] = useState<string | null>(null);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 960 : false,
+  );
+  const [isSidebarOpen, setIsSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 960 : true,
+  );
   const [bannerError, setBannerError] = useState<string | null>(null);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
   const [activeFlowId, setActiveFlowId] = useState<string | null>(null);
+
+  useEffect(() => {
+    const handleResize = () => {
+      const narrow = window.innerWidth < 960;
+      setIsNarrowViewport((prev) => {
+        if (prev !== narrow) {
+          setIsSidebarOpen(!narrow);
+        }
+        return narrow;
+      });
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   const idePreferenceRef = useRef<IdePreference>(idePreference);
   idePreferenceRef.current = idePreference;
@@ -69,25 +89,51 @@ export function App() {
   const projectPathRef = useRef<string | null>(null);
 
   const handleOpenInIde = useCallback((filePath: string, line: number) => {
+    // 1. Embedded IntelliJ JCEF bridge
     if (typeof window.__methodMeshIdeOpenFile === 'function') {
       window.__methodMeshIdeOpenFile(filePath, line);
       return;
     }
+    // 2. Embedded VS Code Webview bridge
     if (window.parent && window.parent !== window) {
       window.parent.postMessage({ type: 'methodmesh:openFile', filePath, line }, '*');
       return;
     }
-    const projectPath = projectPathRef.current;
-    if (!projectPath) {
-      return;
-    }
-    const url = buildIdeFileUrl(idePreferenceRef.current, projectPath, filePath, line);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.style.display = 'none';
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
+    // 3. External browser: call local methodmesh-api launcher first (supports IntelliJ REST/CLI & VS Code CLI without protocol popups)
+    const preferredIde = idePreferenceRef.current;
+    void openFileInIdeApi(preferredIde, filePath, line)
+      .then((res) => {
+        if (res.opened) {
+          return;
+        }
+        if (res.message) {
+          setBannerNotice(res.message);
+        }
+        const projectPath = projectPathRef.current;
+        if (!projectPath) {
+          return;
+        }
+        const fallbackUrl = buildIdeFileUrl(preferredIde, projectPath, filePath, line);
+        const anchor = document.createElement('a');
+        anchor.href = fallbackUrl;
+        anchor.style.display = 'none';
+        document.body.appendChild(anchor);
+        anchor.click();
+        document.body.removeChild(anchor);
+      })
+      .catch(() => {
+        const projectPath = projectPathRef.current;
+        if (!projectPath) {
+          return;
+        }
+        const fallbackUrl = buildIdeFileUrl(preferredIde, projectPath, filePath, line);
+        const anchor = document.createElement('a');
+        anchor.href = fallbackUrl;
+        anchor.style.display = 'none';
+        document.body.appendChild(anchor);
+        anchor.click();
+        document.body.removeChild(anchor);
+      });
   }, []);
 
   const handleToggleIdePreference = useCallback(() => {
@@ -165,6 +211,7 @@ export function App() {
         onLoadProject={(path, additional) => void workspace.handleLoadProject(path, additional)}
         onExitDemo={workspace.handleExitDemoMode}
         onReloadProject={() => void workspace.handleReloadProject()}
+        onInitProjectConfig={() => void workspace.handleInitProjectConfig()}
         onToggleIncludeTests={workspace.handleToggleIncludeTests}
         onOpenDiagnostics={() => setIsDiagnosticsOpen(true)}
         onOpenArchitectureMap={() => setIsArchitectureMapOpen(true)}
@@ -216,27 +263,62 @@ export function App() {
         onFocusMethodNode={canvas.handleFocusOpenNode}
       />
 
-      <div className="flex-1 flex min-h-0 relative">
-        {isLoaded && isSidebarOpen && (
-          <LeftSidebar
-            entryPoints={workspace.entryPoints}
-            openNodes={canvas.decoratedNodes}
-            activeNodeId={canvas.highlightedNodeId}
-            savedFlows={workspace.savedFlows}
-            repoFlows={workspace.repoFlows}
-            activeFlowId={activeFlowId}
-            idePreference={idePreference}
-            onSelectEntryPoint={(method) => void canvas.handleOpenRootMethod(method)}
-            onFocusOpenNode={canvas.handleFocusOpenNode}
-            onCloseOpenNode={canvas.handleCloseNode}
-            onSaveFlow={workspace.handleSaveFlow}
-            onLoadFlow={(flow) => void workspace.handleLoadFlow(flow)}
-            onDeleteFlow={workspace.handleDeleteFlow}
-            onSaveRepoFlow={(name) => void workspace.handleSaveRepoFlow(name)}
-            onLoadRepoFlow={(flow) => void workspace.handleLoadRepoFlow(flow)}
-            onDeleteRepoFlow={(flowId) => void workspace.handleDeleteRepoFlow(flowId)}
-            onToggleIdePreference={handleToggleIdePreference}
+      <div className="flex-1 flex min-h-0 relative overflow-hidden">
+        {isLoaded && isSidebarOpen && isNarrowViewport && (
+          <div
+            onClick={() => setIsSidebarOpen(false)}
+            className="fixed inset-0 top-11 bg-black/50 z-30"
+            aria-hidden="true"
           />
+        )}
+        {isLoaded && isSidebarOpen && (
+          <div
+            className={
+              isNarrowViewport
+                ? 'fixed left-0 top-11 bottom-0 z-40 flex shadow-[16px_0_40px_rgba(0,0,0,0.75)]'
+                : 'flex shrink-0'
+            }
+          >
+            <LeftSidebar
+              entryPoints={workspace.entryPoints}
+              openNodes={canvas.decoratedNodes}
+              activeNodeId={canvas.highlightedNodeId}
+              savedFlows={workspace.savedFlows}
+              repoFlows={workspace.repoFlows}
+              activeFlowId={activeFlowId}
+              idePreference={idePreference}
+              onSelectEntryPoint={(method) => {
+                void canvas.handleOpenRootMethod(method);
+                if (isNarrowViewport) {
+                  setIsSidebarOpen(false);
+                }
+              }}
+              onFocusOpenNode={(methodId) => {
+                canvas.handleFocusOpenNode(methodId);
+                if (isNarrowViewport) {
+                  setIsSidebarOpen(false);
+                }
+              }}
+              onCloseOpenNode={canvas.handleCloseNode}
+              onSaveFlow={workspace.handleSaveFlow}
+              onLoadFlow={(flow) => {
+                void workspace.handleLoadFlow(flow);
+                if (isNarrowViewport) {
+                  setIsSidebarOpen(false);
+                }
+              }}
+              onDeleteFlow={workspace.handleDeleteFlow}
+              onSaveRepoFlow={(name) => void workspace.handleSaveRepoFlow(name)}
+              onLoadRepoFlow={(flow) => {
+                void workspace.handleLoadRepoFlow(flow);
+                if (isNarrowViewport) {
+                  setIsSidebarOpen(false);
+                }
+              }}
+              onDeleteRepoFlow={(flowId) => void workspace.handleDeleteRepoFlow(flowId)}
+              onToggleIdePreference={handleToggleIdePreference}
+            />
+          </div>
         )}
 
         <main className="flex-1 flex flex-col min-w-0 min-h-0 relative">

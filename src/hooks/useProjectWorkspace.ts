@@ -5,6 +5,7 @@ import {
   getProjectEventsUrl,
   getProjectStatus,
   getRepoFlow,
+  initProjectConfig,
   listRepoFlows,
   loadProject,
   reloadProject,
@@ -376,6 +377,11 @@ export function useProjectWorkspace({
           stats: result.stats,
           includeTests: Boolean(result.includeTests),
           additionalProjectPaths: result.additionalProjectPaths ?? [],
+          configLoaded: Boolean(result.configLoaded),
+          configPath: result.configPath ?? null,
+          configWarnings: result.configWarnings ?? [],
+          loadedFromCache: Boolean(result.loadedFromCache),
+          indexDurationMs: result.indexDurationMs ?? 0,
         });
         setEntryPoints(result.entryPoints);
         setProjectPathInput(result.projectPath);
@@ -384,6 +390,14 @@ export function useProjectWorkspace({
         setRepoFlows(await listRepoFlows().catch(() => [] as RepoFlowSummaryDto[]));
         setActiveFlowId(null);
         resetOverlays();
+
+        if (result.configWarnings && result.configWarnings.length > 0) {
+          setBannerNotice(`Aviso em .methodmesh/config.json: ${result.configWarnings[0]}`);
+        } else if (result.loadedFromCache) {
+          setBannerNotice(
+            `Restaurado do cache em disco em ${result.indexDurationMs ?? 0}ms (${result.stats.methodCount} métodos).`,
+          );
+        }
 
         const autoSaved = loadAutoSavedCanvas(result.projectPath);
         if (autoSaved && (autoSaved.nodes.length > 0 || (autoSaved.notes?.length ?? 0) > 0)) {
@@ -416,11 +430,18 @@ export function useProjectWorkspace({
           stats: result.stats,
           includeTests: Boolean(result.includeTests),
           additionalProjectPaths: result.additionalProjectPaths ?? [],
+          configLoaded: Boolean(result.configLoaded),
+          configPath: result.configPath ?? null,
+          configWarnings: result.configWarnings ?? [],
+          loadedFromCache: Boolean(result.loadedFromCache),
+          indexDurationMs: result.indexDurationMs ?? 0,
         });
         setEntryPoints(result.entryPoints);
         setRepoFlows(await listRepoFlows().catch(() => [] as RepoFlowSummaryDto[]));
         await refreshOpenNodes();
-        if (includeTestsOverride !== undefined) {
+        if (result.configWarnings && result.configWarnings.length > 0) {
+          setBannerNotice(`Aviso em .methodmesh/config.json: ${result.configWarnings[0]}`);
+        } else if (includeTestsOverride !== undefined) {
           setBannerNotice(
             includeTestsOverride
               ? `Fontes de teste (src/test/java) incluídos no índice (${result.stats.methodCount} métodos).`
@@ -558,6 +579,24 @@ export function useProjectWorkspace({
     [],
   );
 
+  const handleInitProjectConfig = useCallback(async () => {
+    setBannerError(null);
+    try {
+      const res = await initProjectConfig();
+      const status = await getProjectStatus();
+      setProjectStatus(status);
+      setBannerNotice(
+        res.created
+          ? `Arquivo criado em ${res.configPath}. Edite e clique em Recarregar para aplicar.`
+          : `Arquivo já existe em ${res.configPath}.`,
+      );
+    } catch (err) {
+      setBannerError(
+        err instanceof Error ? err.message : 'Erro ao criar .methodmesh/config.json',
+      );
+    }
+  }, [setBannerError, setBannerNotice]);
+
   const handleImportSnapshot = useCallback(
     async (snapshot: CanvasSnapshot, importedProjectName: string | null) => {
       setBannerError(null);
@@ -592,6 +631,7 @@ export function useProjectWorkspace({
     handleLoadProject,
     handleReloadProject,
     handleToggleIncludeTests,
+    handleInitProjectConfig,
     handleSaveMeshProfile,
     handleDeleteMeshProfile,
     handleSaveFlow,
