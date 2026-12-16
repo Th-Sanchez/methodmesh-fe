@@ -146,6 +146,7 @@ export interface OutgoingCallDto {
   resolvedTargets: ResolvedTargetDto[];
   resolutionKind: ResolutionKind;
   isProjectCode: boolean;
+  crossesThreadBoundary?: boolean;
 }
 
 export interface ClassFieldDto {
@@ -333,6 +334,7 @@ export interface ExpandedEdgeDto {
   targetMethodId: string;
   isAsyncEvent?: boolean;
   isCrossService?: boolean;
+  isAsyncBoundary?: boolean;
 }
 
 export interface MethodExpandResponse {

@@ -68,6 +68,9 @@ export function generateMermaidFlowchart(
     if (edge.data?.isAsyncEvent) {
       const label = lineTag ? `event ${lineTag}` : 'event';
       lines.push(`  ${src} -.->|"${label}"| ${tgt}`);
+    } else if (edge.data?.isAsyncBoundary) {
+      const label = lineTag ? `async ${lineTag}` : 'async';
+      lines.push(`  ${src} -.->|"${label}"| ${tgt}`);
     } else if (lineTag) {
       lines.push(`  ${src} -->|"${lineTag}"| ${tgt}`);
     } else {
@@ -127,8 +130,13 @@ export function generateMermaidSequence(
       ? srcNode.data.method.startLine + edge.data.relativeLine - 1
       : null;
     const lineTag = absLine ? ` (L${absLine})` : '';
-    const arrow = edge.data?.isAsyncEvent ? '--)' : '->>';
-    const prefix = edge.data?.isAsyncEvent ? '«event» ' : '';
+    const isAsync = Boolean(edge.data?.isAsyncEvent || edge.data?.isAsyncBoundary);
+    const arrow = isAsync ? '--)' : '->>';
+    const prefix = edge.data?.isAsyncEvent
+      ? '«event» '
+      : edge.data?.isAsyncBoundary
+        ? '«async» '
+        : '';
     const msg = escapeMermaidLabel(`${prefix}${tgtNode.data.method.signature}${lineTag}`);
     lines.push(`  ${srcAlias}${arrow}${tgtAlias}: ${msg}`);
   }

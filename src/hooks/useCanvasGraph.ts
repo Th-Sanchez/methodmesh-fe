@@ -408,6 +408,7 @@ export function useCanvasGraph({
       callId: string,
       isAsyncEvent?: boolean,
       isCrossService?: boolean,
+      isAsyncBoundary?: boolean,
     ) => void
   >(() => {});
   const expandMultipleRef = useRef<
@@ -418,6 +419,7 @@ export function useCanvasGraph({
       callId: string,
       isAsyncEvent?: boolean,
       isCrossService?: boolean,
+      isAsyncBoundary?: boolean,
     ) => void
   >(() => {});
   const expandCallerRef = useRef<(targetMethodId: string, callerMethodId: string) => void>(
@@ -454,10 +456,10 @@ export function useCanvasGraph({
         telemetryInfo: null,
         dbAccesses: [],
         extraSourceHandleLines: [],
-        onExpandTarget: (src, line, tgt, cid, isAsyncEvent, isCrossService) =>
-          expandTargetRef.current(src, line, tgt, cid, isAsyncEvent, isCrossService),
-        onExpandMultipleTargets: (src, line, tgts, cid, isAsyncEvent, isCrossService) =>
-          expandMultipleRef.current(src, line, tgts, cid, isAsyncEvent, isCrossService),
+        onExpandTarget: (src, line, tgt, cid, isAsyncEvent, isCrossService, isAsyncBoundary) =>
+          expandTargetRef.current(src, line, tgt, cid, isAsyncEvent, isCrossService, isAsyncBoundary),
+        onExpandMultipleTargets: (src, line, tgts, cid, isAsyncEvent, isCrossService, isAsyncBoundary) =>
+          expandMultipleRef.current(src, line, tgts, cid, isAsyncEvent, isCrossService, isAsyncBoundary),
         onExpandCaller: (tgt, caller) => expandCallerRef.current(tgt, caller),
         onExpandAllCallers: (tgt, callers) => expandAllCallersRef.current(tgt, callers),
         onAnalyzeImpact: (mid) => analyzeImpactRef.current(mid),
@@ -493,12 +495,14 @@ export function useCanvasGraph({
       callId: string,
       isAsyncEvent = false,
       isCrossService = false,
+      isAsyncBoundary = false,
     ) => {
       onError(null);
 
       const nextEdge = buildEdge(sourceMethodId, relativeLine, targetMethodId, {
         isAsyncEvent,
         isCrossService,
+        isAsyncBoundary,
       });
       setEdges((prev) => (prev.some((e) => e.id === nextEdge.id) ? prev : [...prev, nextEdge]));
 
@@ -516,7 +520,11 @@ export function useCanvasGraph({
         // External methods may resolve to an inherited/concrete canonical id slightly different from placeholder signature
         const resolvedEdge =
           detail.id !== targetMethodId
-            ? buildEdge(sourceMethodId, relativeLine, detail.id, { isAsyncEvent, isCrossService })
+            ? buildEdge(sourceMethodId, relativeLine, detail.id, {
+                isAsyncEvent,
+                isCrossService,
+                isAsyncBoundary,
+              })
             : nextEdge;
         if (detail.id !== targetMethodId) {
           setEdges((prev) => {
@@ -558,6 +566,7 @@ export function useCanvasGraph({
       callId: string,
       isAsyncEvent = false,
       isCrossService = false,
+      isAsyncBoundary = false,
     ) => {
       onError(null);
       const loadingKey = `${sourceMethodId}::${callId}`;
@@ -575,6 +584,7 @@ export function useCanvasGraph({
             const edge = buildEdge(sourceMethodId, relativeLine, targetId, {
               isAsyncEvent,
               isCrossService,
+              isAsyncBoundary,
             });
             if (!next.some((e) => e.id === edge.id)) {
               next.push(edge);
@@ -634,6 +644,7 @@ export function useCanvasGraph({
             const edge = buildEdge(callerDetail.id, match.relativeLine, targetMethodId, {
               isAsyncEvent: match.isAsyncEvent,
               isCrossService: match.isCrossService,
+              isAsyncBoundary: match.isAsyncBoundary,
             });
             if (!next.some((e) => e.id === edge.id)) {
               next.push(edge);
@@ -693,6 +704,7 @@ export function useCanvasGraph({
               const edge = buildEdge(caller.id, match.relativeLine, targetMethodId, {
                 isAsyncEvent: match.isAsyncEvent,
                 isCrossService: match.isCrossService,
+                isAsyncBoundary: match.isAsyncBoundary,
               });
               if (!next.some((e) => e.id === edge.id)) {
                 next.push(edge);
@@ -748,6 +760,7 @@ export function useCanvasGraph({
           const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId, {
             isAsyncEvent: Boolean(dto.isAsyncEvent),
             isCrossService: Boolean(dto.isCrossService),
+            isAsyncBoundary: Boolean(dto.isAsyncBoundary),
           });
           if (!nextEdges.some((e) => e.id === edge.id)) {
             nextEdges.push(edge);
@@ -781,11 +794,11 @@ export function useCanvasGraph({
     [createFlowNode, onError, onNotice, pulseNodeHighlight],
   );
 
-  expandTargetRef.current = (src, line, tgt, cid, isAsyncEvent, isCrossService) => {
-    void handleExpandTarget(src, line, tgt, cid, isAsyncEvent, isCrossService);
+  expandTargetRef.current = (src, line, tgt, cid, isAsyncEvent, isCrossService, isAsyncBoundary) => {
+    void handleExpandTarget(src, line, tgt, cid, isAsyncEvent, isCrossService, isAsyncBoundary);
   };
-  expandMultipleRef.current = (src, line, tgts, cid, isAsyncEvent, isCrossService) => {
-    void handleExpandMultipleTargets(src, line, tgts, cid, isAsyncEvent, isCrossService);
+  expandMultipleRef.current = (src, line, tgts, cid, isAsyncEvent, isCrossService, isAsyncBoundary) => {
+    void handleExpandMultipleTargets(src, line, tgts, cid, isAsyncEvent, isCrossService, isAsyncBoundary);
   };
   expandCallerRef.current = (tgt, caller) => {
     void handleExpandCaller(tgt, caller);
@@ -838,6 +851,7 @@ export function useCanvasGraph({
           const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId, {
             isAsyncEvent: Boolean(dto.isAsyncEvent),
             isCrossService: Boolean(dto.isCrossService),
+            isAsyncBoundary: Boolean(dto.isAsyncBoundary),
           });
           if (!nextEdges.some((e) => e.id === edge.id)) {
             nextEdges.push(edge);
@@ -936,6 +950,7 @@ export function useCanvasGraph({
             isStacktrace: Boolean(pe.isStacktrace),
             isAsyncEvent: Boolean(pe.isAsyncEvent),
             isCrossService: Boolean(pe.isCrossService),
+            isAsyncBoundary: Boolean(pe.isAsyncBoundary),
           });
           if (!restoredEdges.some((e) => e.id === edge.id)) {
             restoredEdges.push(edge);
@@ -1183,6 +1198,7 @@ export function useCanvasGraph({
         isStacktrace: e.data?.isStacktrace,
         isAsyncEvent: e.data?.isAsyncEvent,
         isCrossService: e.data?.isCrossService,
+        isAsyncBoundary: e.data?.isAsyncBoundary,
       })),
       collapsedNodeIds: [...collapsedNodeIds],
       notes: noteNodesRef.current.map((n) => ({
@@ -1211,6 +1227,8 @@ export function useCanvasGraph({
       for (const dto of result.edges) {
         const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId, {
           isAsyncEvent: Boolean(dto.isAsyncEvent),
+          isCrossService: Boolean(dto.isCrossService),
+          isAsyncBoundary: Boolean(dto.isAsyncBoundary),
         });
         if (!baseEdges.some((e) => e.id === edge.id)) {
           baseEdges.push(edge);
@@ -1475,6 +1493,8 @@ export function useCanvasGraph({
           ? buildEdge(edge.source, edge.data.relativeLine, edge.target, {
               isStacktrace: false,
               isAsyncEvent: edge.data.isAsyncEvent,
+              isCrossService: edge.data.isCrossService,
+              isAsyncBoundary: edge.data.isAsyncBoundary,
             })
           : edge,
       ),

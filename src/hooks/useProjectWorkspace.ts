@@ -328,6 +328,7 @@ export function useProjectWorkspace({
           isStacktrace: e.data?.isStacktrace,
           isAsyncEvent: e.data?.isAsyncEvent,
           isCrossService: e.data?.isCrossService,
+          isAsyncBoundary: e.data?.isAsyncBoundary,
         })),
         collapsedNodeIds: [...collapsedNodeIds],
         notes: noteNodes.map((n) => ({

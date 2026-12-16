@@ -6,6 +6,7 @@ export interface EdgeBuildOptions {
   isStacktrace?: boolean;
   isAsyncEvent?: boolean;
   isCrossService?: boolean;
+  isAsyncBoundary?: boolean;
 }
 
 export function buildEdge(
@@ -14,7 +15,12 @@ export function buildEdge(
   targetMethodId: string,
   options: EdgeBuildOptions = {},
 ): MethodFlowEdge {
-  const { isStacktrace = false, isAsyncEvent = false, isCrossService = false } = options;
+  const {
+    isStacktrace = false,
+    isAsyncEvent = false,
+    isCrossService = false,
+    isAsyncBoundary = false,
+  } = options;
   const edgeId = `${sourceMethodId}::line-${relativeLine}::${targetMethodId}`;
   const defaultColor = isStacktrace
     ? '#A83B40'
@@ -22,14 +28,25 @@ export function buildEdge(
       ? '#2DD4BF'
       : isAsyncEvent
         ? '#8867C6'
-        : '#3A3D45';
+        : isAsyncBoundary
+          ? '#FB923C'
+          : '#3A3D45';
   const markerColor = isStacktrace
     ? '#C9474D'
     : isCrossService
       ? '#5EEAD4'
       : isAsyncEvent
         ? '#9D7CD8'
-        : '#4A4D56';
+        : isAsyncBoundary
+          ? '#FDBA74'
+          : '#4A4D56';
+
+  const hasCustomLabel = isCrossService || (!isStacktrace && !isAsyncEvent && isAsyncBoundary);
+  const edgeLabel = isCrossService
+    ? 'mesh'
+    : !isStacktrace && !isAsyncEvent && isAsyncBoundary
+      ? 'ASYNC'
+      : undefined;
 
   return {
     id: edgeId,
@@ -38,15 +55,19 @@ export function buildEdge(
     target: targetMethodId,
     targetHandle: 'header',
     type: 'default',
-    label: isCrossService ? 'mesh' : undefined,
+    label: edgeLabel,
     labelStyle: isCrossService
       ? { fill: '#5EEAD4', fontSize: 10, fontFamily: 'monospace', fontWeight: 600 }
-      : undefined,
+      : hasCustomLabel
+        ? { fill: '#FDBA74', fontSize: 9.5, fontFamily: 'monospace', fontWeight: 600 }
+        : undefined,
     labelBgStyle: isCrossService
       ? { fill: '#0C1618', fillOpacity: 0.9, stroke: 'rgba(45, 212, 191, 0.35)' }
-      : undefined,
-    labelBgPadding: isCrossService ? [4, 2] : undefined,
-    labelBgBorderRadius: isCrossService ? 3 : undefined,
+      : hasCustomLabel
+        ? { fill: '#231710', fillOpacity: 0.92, stroke: 'rgba(251, 146, 60, 0.4)' }
+        : undefined,
+    labelBgPadding: hasCustomLabel ? [4, 2] : undefined,
+    labelBgBorderRadius: hasCustomLabel ? 3 : undefined,
     markerEnd: {
       type: MarkerType.ArrowClosed,
       color: markerColor,
@@ -55,14 +76,15 @@ export function buildEdge(
     },
     style: {
       stroke: defaultColor,
-      strokeWidth: isStacktrace || isCrossService ? 1.75 : 1.5,
-      strokeDasharray: isCrossService ? '7 4' : isAsyncEvent ? '5 4' : undefined,
+      strokeWidth: isStacktrace || isCrossService || isAsyncBoundary ? 1.75 : 1.5,
+      strokeDasharray: isCrossService ? '7 4' : isAsyncEvent ? '5 4' : isAsyncBoundary ? '6 4' : undefined,
     },
     data: {
       relativeLine,
       isStacktrace,
       isAsyncEvent,
       isCrossService,
+      isAsyncBoundary,
     },
   };
 }
@@ -70,8 +92,11 @@ export function buildEdge(
 export function findCallerCallMatches(
   caller: MethodDetailResponse,
   targetMethodId: string,
-): Array<{ relativeLine: number; isAsyncEvent: boolean; isCrossService: boolean }> {
-  const byLine = new Map<number, { isAsyncEvent: boolean; isCrossService: boolean }>();
+): Array<{ relativeLine: number; isAsyncEvent: boolean; isCrossService: boolean; isAsyncBoundary: boolean }> {
+  const byLine = new Map<
+    number,
+    { isAsyncEvent: boolean; isCrossService: boolean; isAsyncBoundary: boolean }
+  >();
   for (const call of caller.outgoingCalls) {
     if (!call.isProjectCode) {
       continue;
@@ -82,15 +107,17 @@ export function findCallerCallMatches(
     if (matchesTarget) {
       const isEvent = call.resolutionKind === 'EVENT_LISTENER';
       const isCross = call.resolutionKind === 'CROSS_SERVICE';
+      const isBoundary = Boolean(call.crossesThreadBoundary) && !isEvent;
       const prev = byLine.get(call.relativeLine);
       byLine.set(call.relativeLine, {
         isAsyncEvent: (prev?.isAsyncEvent ?? false) || isEvent,
         isCrossService: (prev?.isCrossService ?? false) || isCross,
+        isAsyncBoundary: (prev?.isAsyncBoundary ?? false) || isBoundary,
       });
     }
   }
   if (byLine.size === 0) {
-    return [{ relativeLine: 1, isAsyncEvent: false, isCrossService: false }];
+    return [{ relativeLine: 1, isAsyncEvent: false, isCrossService: false, isAsyncBoundary: false }];
   }
   return [...byLine.entries()]
     .sort((a, b) => a[0] - b[0])
@@ -98,6 +125,7 @@ export function findCallerCallMatches(
       relativeLine,
       isAsyncEvent: flags.isAsyncEvent,
       isCrossService: flags.isCrossService,
+      isAsyncBoundary: flags.isAsyncBoundary,
     }));
 }
 
@@ -134,7 +162,9 @@ export function decorateEdgesForHover(
         ? '#2DD4BF'
         : edge.data?.isAsyncEvent
           ? '#9D7CD8'
-          : '#5E6AD2';
+          : edge.data?.isAsyncBoundary
+            ? '#FB923C'
+            : '#5E6AD2';
 
     if (!inSpotlight) {
       return {

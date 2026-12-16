@@ -187,6 +187,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
   const handleCallClick = (call: OutgoingCallDto) => {
     const isAsyncEvent = call.resolutionKind === 'EVENT_LISTENER';
     const isCrossService = call.resolutionKind === 'CROSS_SERVICE';
+    const isAsyncBoundary = Boolean(call.crossesThreadBoundary) && !isAsyncEvent;
     if (
       (call.resolutionKind === 'INTERFACE_MULTI_IMPL' || isAsyncEvent || isCrossService) &&
       call.resolvedTargets.length > 1
@@ -207,6 +208,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
       call.callId,
       isAsyncEvent,
       isCrossService,
+      isAsyncBoundary,
     );
   };
 

@@ -50,6 +50,12 @@ describe('canvas/edges', () => {
     expect(meshEdge.style?.strokeDasharray).toBe('7 4');
     expect(meshEdge.label).toBe('mesh');
     expect(meshEdge.data?.isCrossService).toBe(true);
+
+    const asyncBoundaryEdge = buildEdge('A', 11, 'F', { isAsyncBoundary: true });
+    expect(asyncBoundaryEdge.style?.stroke).toBe('#FB923C');
+    expect(asyncBoundaryEdge.style?.strokeDasharray).toBe('6 4');
+    expect(asyncBoundaryEdge.label).toBe('ASYNC');
+    expect(asyncBoundaryEdge.data?.isAsyncBoundary).toBe(true);
   });
 
   it('matches caller outgoing calls by direct target or resolved implementation and falls back to line 1', () => {
@@ -81,11 +87,11 @@ describe('canvas/edges', () => {
     ]);
 
     expect(findCallerCallMatches(caller, 'com.acme.L#on(E)')).toEqual([
-      { relativeLine: 2, isAsyncEvent: false, isCrossService: false },
-      { relativeLine: 6, isAsyncEvent: true, isCrossService: false },
+      { relativeLine: 2, isAsyncEvent: false, isCrossService: false, isAsyncBoundary: false },
+      { relativeLine: 6, isAsyncEvent: true, isCrossService: false, isAsyncBoundary: false },
     ]);
     expect(findCallerCallMatches(caller, 'com.acme.Other#x()')).toEqual([
-      { relativeLine: 1, isAsyncEvent: false, isCrossService: false },
+      { relativeLine: 1, isAsyncEvent: false, isCrossService: false, isAsyncBoundary: false },
     ]);
   });
 

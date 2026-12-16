@@ -32,38 +32,51 @@ function getDataFlowRoleShort(role: DataFlowRole): string {
 
 function getCallTooltip(call: OutgoingCallDto): string {
   const first = call.resolvedTargets[0];
+  let base: string;
   switch (call.resolutionKind) {
     case 'EXTERNAL':
-      return call.targetMethodId
+      base = call.targetMethodId
         ? `Dependência externa (somente leitura) — clique para inspecionar ${call.targetMethodId}`
         : `Dependência externa: ${call.methodName}`;
+      break;
     case 'CROSS_SERVICE':
       if (call.resolvedTargets.length > 1) {
-        return `Cross-Service Mesh (${call.resolvedTargets.length} destinos) — clique para escolher`;
+        base = `Cross-Service Mesh (${call.resolvedTargets.length} destinos) — clique para escolher`;
+      } else {
+        base = first
+          ? `Cross-Service Mesh → ${first.className} (${first.packageName})`
+          : `Abrir destino cross-service`;
       }
-      return first
-        ? `Cross-Service Mesh → ${first.className} (${first.packageName})`
-        : `Abrir destino cross-service`;
+      break;
     case 'EVENT_LISTENER':
       if (call.resolvedTargets.length > 1) {
-        return `${call.resolvedTargets.length} listeners de evento — clique para escolher`;
+        base = `${call.resolvedTargets.length} listeners de evento — clique para escolher`;
+      } else {
+        base = first
+          ? `Evento → ${first.className} (${first.packageName})`
+          : `Abrir listener de evento`;
       }
-      return first
-        ? `Evento → ${first.className} (${first.packageName})`
-        : `Abrir listener de evento`;
+      break;
     case 'INTERFACE_SINGLE_IMPL':
-      return first
+      base = first
         ? `Interface → ${first.className} (${first.packageName})`
         : `Abrir ${call.methodName}`;
+      break;
     case 'INTERFACE_MULTI_IMPL':
-      return `${call.resolvedTargets.length} implementações — clique para escolher`;
+      base = `${call.resolvedTargets.length} implementações — clique para escolher`;
+      break;
     case 'INTERFACE_NO_IMPL':
-      return first
+      base = first
         ? `Interface (${first.className}) — abrir definição`
         : `Abrir interface ${call.methodName}`;
+      break;
     default:
-      return first ? `Abrir ${first.className}#${call.methodName}` : `Abrir ${call.methodName}`;
+      base = first ? `Abrir ${first.className}#${call.methodName}` : `Abrir ${call.methodName}`;
+      break;
   }
+  return call.crossesThreadBoundary && call.resolutionKind !== 'EVENT_LISTENER'
+    ? `${base} · ASYNC`
+    : base;
 }
 
 interface MethodCodeBodyProps {
@@ -89,6 +102,7 @@ interface MethodCodeBodyProps {
     callId: string,
     isAsyncEvent?: boolean,
     isCrossService?: boolean,
+    isAsyncBoundary?: boolean,
   ) => void;
   onExpandMultipleTargets: (
     sourceMethodId: string,
@@ -97,6 +111,7 @@ interface MethodCodeBodyProps {
     callId: string,
     isAsyncEvent?: boolean,
     isCrossService?: boolean,
+    isAsyncBoundary?: boolean,
   ) => void;
   onHoverCallLine: (sourceMethodId: string, relativeLine: number | null) => void;
 }
@@ -252,6 +267,7 @@ export function MethodCodeBody({
                       call.resolvedTargets.length > 1;
                     const isEvent = call.resolutionKind === 'EVENT_LISTENER';
                     const isCrossService = call.resolutionKind === 'CROSS_SERVICE';
+                    const isAsyncBoundary = Boolean(call.crossesThreadBoundary) && !isEvent;
 
                     return (
                       <button
@@ -275,11 +291,15 @@ export function MethodCodeBody({
                                 ? isExpanded
                                   ? 'decoration-dashed decoration-[#9D7CD8] bg-[#9D7CD8]/15 hover:bg-[#9D7CD8]/25'
                                   : 'decoration-dashed decoration-[#9D7CD8]/75 hover:decoration-[#9D7CD8] hover:bg-white/[0.06]'
-                                : isExpanded
-                                  ? 'decoration-[#5E6AD2] bg-[#5E6AD2]/15 hover:bg-[#5E6AD2]/25'
-                                  : isMulti
-                                    ? 'decoration-[#E5A93B]/65 hover:decoration-[#E5A93B] hover:bg-white/[0.06]'
-                                    : 'decoration-white/25 hover:decoration-[#5E6AD2] hover:bg-white/[0.06]'
+                                : isAsyncBoundary
+                                  ? isExpanded
+                                    ? 'decoration-dashed decoration-[#FB923C] bg-[#FB923C]/15 hover:bg-[#FB923C]/25'
+                                    : 'decoration-dashed decoration-[#FB923C]/80 hover:decoration-[#FB923C] hover:bg-[#FB923C]/10'
+                                  : isExpanded
+                                    ? 'decoration-[#5E6AD2] bg-[#5E6AD2]/15 hover:bg-[#5E6AD2]/25'
+                                    : isMulti
+                                      ? 'decoration-[#E5A93B]/65 hover:decoration-[#E5A93B] hover:bg-white/[0.06]'
+                                      : 'decoration-white/25 hover:decoration-[#5E6AD2] hover:bg-white/[0.06]'
                         }`}
                         style={{ color: seg.color }}
                       >

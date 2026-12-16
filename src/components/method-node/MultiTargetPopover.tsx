@@ -16,6 +16,7 @@ interface MultiTargetPopoverProps {
     callId: string,
     isAsyncEvent?: boolean,
     isCrossService?: boolean,
+    isAsyncBoundary?: boolean,
   ) => void;
   onExpandMultipleTargets: (
     sourceMethodId: string,
@@ -24,6 +25,7 @@ interface MultiTargetPopoverProps {
     callId: string,
     isAsyncEvent?: boolean,
     isCrossService?: boolean,
+    isAsyncBoundary?: boolean,
   ) => void;
 }
 
@@ -38,6 +40,7 @@ export function MultiTargetPopover({
 }: MultiTargetPopoverProps) {
   const isEvent = call.resolutionKind === 'EVENT_LISTENER';
   const isCrossService = call.resolutionKind === 'CROSS_SERVICE';
+  const isAsyncBoundary = Boolean(call.crossesThreadBoundary) && !isEvent;
 
   return (
     <div
@@ -77,6 +80,7 @@ export function MultiTargetPopover({
                   call.callId,
                   isEvent,
                   isCrossService,
+                  isAsyncBoundary,
                 );
                 onClose();
               }}
@@ -112,6 +116,7 @@ export function MultiTargetPopover({
               call.callId,
               isEvent,
               isCrossService,
+              isAsyncBoundary,
             );
             onClose();
           }}

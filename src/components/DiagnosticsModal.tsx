@@ -33,6 +33,7 @@ const KNOWN_CODES: Array<{ code: string; label: string }> = [
   { code: 'REPO_CALL_IN_LOOP', label: 'Repository em Loop (N+1)' },
   { code: 'JPA_EAGER_COLLECTION', label: 'Coleção JPA EAGER' },
   { code: 'TX_MISSING_READ_ONLY', label: '@Transactional sem readOnly' },
+  { code: 'TX_CONTEXT_LOST_IN_ASYNC', label: '@Transactional perdido em Async' },
   { code: 'PACKAGE_CYCLE', label: 'Ciclo de Pacotes' },
   { code: 'SENSITIVE_DATA_IN_LOG', label: 'Dado sensível / PII em log' },
   { code: 'SECURITY_CONTEXT_LOST_IN_ASYNC', label: 'SecurityContext perdido em Async' },
