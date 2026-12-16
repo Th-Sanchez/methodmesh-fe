@@ -31,6 +31,9 @@ const KNOWN_CODES: Array<{ code: string; label: string }> = [
   { code: 'HTTP_INSIDE_TRANSACTION', label: 'HTTP em @Transactional' },
   { code: 'SPRING_TX_SELF_INVOCATION', label: 'Self-invocation @Transactional' },
   { code: 'REPO_CALL_IN_LOOP', label: 'Repository em Loop (N+1)' },
+  { code: 'TRANSITIVE_REPO_IN_LOOP', label: 'N+1 Transitivo em Loop' },
+  { code: 'REQUIRES_NEW_IN_LOOP', label: 'REQUIRES_NEW em Loop' },
+  { code: 'HTTP_CALL_WITHOUT_RESILIENCE', label: 'HTTP sem @CircuitBreaker/@Retry' },
   { code: 'JPA_EAGER_COLLECTION', label: 'Coleção JPA EAGER' },
   { code: 'TX_MISSING_READ_ONLY', label: '@Transactional sem readOnly' },
   { code: 'TX_CONTEXT_LOST_IN_ASYNC', label: '@Transactional perdido em Async' },
@@ -373,6 +376,58 @@ export function DiagnosticsModal({
                             )}
                           </span>
                         ))}
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              )}
+
+              {/* Top Coupling & Complexity Hotspots */}
+              {data.hotspots && data.hotspots.length > 0 && (
+                <section className="rounded-lg border border-[#E5A93B]/25 bg-[#E5A93B]/[0.05] p-3">
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle className="h-3.5 w-3.5 text-[#EBC275]" />
+                      <h3 className="text-[12px] font-semibold text-[#E3E4E8]">
+                        Top Hotspots &amp; Acoplamento ({data.hotspots.length})
+                      </h3>
+                    </div>
+                    <span className="text-[10.5px] font-mono text-[#8A8F98]">
+                      CC = Complexidade · Fan-In↓ / Fan-Out↑
+                    </span>
+                  </div>
+                  <div className="space-y-1.5">
+                    {data.hotspots.map((hotspot) => (
+                      <div
+                        key={hotspot.methodId}
+                        className="rounded-md border border-white/[0.07] bg-[#0C0D0F]/80 px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0 flex items-center gap-2">
+                          <span className="font-mono text-[11px] font-medium text-[#E3E4E8] truncate">
+                            {hotspot.className}
+                            <span className="text-[#5C6066]">#</span>
+                            {hotspot.signature}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className="rounded border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-[#EBC275] tabular-nums">
+                            CC {hotspot.cyclomaticComplexity}
+                          </span>
+                          <span className="rounded border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-[#B4B8C2] tabular-nums">
+                            {hotspot.fanIn}↓ / {hotspot.fanOut}↑
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              onOpenMethod(hotspot.methodId, 'open');
+                              onClose();
+                            }}
+                            className="h-6 inline-flex items-center gap-1 rounded border border-[#5E6AD2]/40 bg-[#5E6AD2]/15 px-2 text-[10.5px] font-medium text-[#A8AEF9] hover:bg-[#5E6AD2]/25 transition cursor-pointer"
+                          >
+                            <ArrowUpRight className="h-3 w-3" />
+                            <span>Abrir</span>
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>

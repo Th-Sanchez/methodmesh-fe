@@ -337,6 +337,20 @@ export function MethodNodeHeader({
               {telemetryInfo.hasError ? ' · ERR' : ''}
             </span>
           )}
+          {((method.cyclomaticComplexity ?? 1) >= 5 ||
+            (method.fanIn ?? 0) >= 3 ||
+            (method.fanOut ?? 0) >= 4) && (
+            <span
+              title={`Métricas de acoplamento & complexidade: Complexidade Ciclomática = ${method.cyclomaticComplexity ?? 1}, Fan-In = ${method.fanIn ?? 0} chamadores, Fan-Out = ${method.fanOut ?? 0} alvos`}
+              className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-medium tabular-nums ${
+                (method.cyclomaticComplexity ?? 1) >= 10 || (method.fanOut ?? 0) >= 8
+                  ? 'border-[#E5A93B]/45 bg-[#E5A93B]/15 text-[#EBC275]'
+                  : 'border-white/[0.1] bg-white/[0.04] text-[#8A8F98]'
+              }`}
+            >
+              CC {method.cyclomaticComplexity ?? 1} · {method.fanIn ?? 0}↓/{method.fanOut ?? 0}↑
+            </span>
+          )}
         </div>
 
         <p

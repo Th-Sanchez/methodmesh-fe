@@ -290,6 +290,9 @@ export interface MethodDetailResponse {
   isReadOnly?: boolean;
   externalArtifact?: string | null;
   aopAdvices?: MethodSummaryDto[];
+  fanIn?: number;
+  fanOut?: number;
+  cyclomaticComplexity?: number;
 }
 
 export interface MethodDiagnosticDto {
@@ -303,12 +306,26 @@ export interface MethodDiagnosticDto {
   methodName: string;
 }
 
+export interface MethodHotspotDto {
+  methodId: string;
+  className: string;
+  methodName: string;
+  signature: string;
+  filePath: string;
+  startLine: number;
+  fanIn: number;
+  fanOut: number;
+  cyclomaticComplexity: number;
+  hotspotScore: number;
+}
+
 export interface ProjectDiagnosticsResponse {
   totalCount: number;
   warningCount: number;
   infoCount: number;
   packageCycles: string[][];
   diagnostics: MethodDiagnosticDto[];
+  hotspots?: MethodHotspotDto[];
 }
 
 export interface MethodImpactResponse {
