@@ -9,6 +9,13 @@ import { StatusBanners } from './components/StatusBanners';
 import { TopBar } from './components/TopBar';
 import { useCanvasGraph } from './hooks/useCanvasGraph';
 import { useProjectWorkspace } from './hooks/useProjectWorkspace';
+import type {
+  PaletteActionItem,
+  PaletteFlowItem,
+  PaletteTableItem,
+} from './utils/commandPalette';
+import { useTheme } from './utils/ThemeContext';
+import { getMeshProfileServiceCount } from './utils/meshProfiles';
 import {
   type IdePreference,
   buildIdeFileUrl,
@@ -48,6 +55,7 @@ const ArchitectureMapModal = lazy(() =>
 );
 
 export function App() {
+  const { preference: themePreference, resolvedTheme, cyclePreference } = useTheme();
   const [idePreference, setIdePreference] = useState<IdePreference>(() => getIdePreference());
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isStacktraceOpen, setIsStacktraceOpen] = useState(false);
@@ -188,6 +196,277 @@ export function App() {
   );
 
   const isLoaded = Boolean(workspace.projectStatus?.loaded);
+  const hasCanvasNodes = canvas.decoratedNodes.length > 0 || canvas.noteNodes.length > 0;
+  const diagnosticWarningCount = workspace.projectStatus?.stats?.diagnosticWarningCount ?? 0;
+
+  const paletteActions = useMemo<PaletteActionItem[]>(() => {
+    const groupByLabel =
+      canvas.groupBy === 'none'
+        ? 'Desligado'
+        : canvas.groupBy === 'module'
+          ? 'Módulos'
+          : 'Pacotes';
+    const themeLabel =
+      themePreference === 'auto'
+        ? `Automático (${resolvedTheme === 'light' ? 'Claro' : 'Escuro'})`
+        : themePreference === 'light'
+          ? 'Claro'
+          : 'Escuro';
+
+    return [
+      {
+        id: 'open-architecture-map',
+        label: 'Abrir Mapa Macro de Arquitetura',
+        group: 'Ferramentas',
+        keywords: ['mapa', 'services', 'modules', 'architecture'],
+        disabled: !isLoaded,
+        onRun: () => setIsArchitectureMapOpen(true),
+      },
+      {
+        id: 'open-diagnostics',
+        label: 'Abrir Saúde Arquitetural (Health & Ciclos)',
+        group: 'Ferramentas',
+        keywords: ['health', 'diagnostics', 'warnings', 'cycles', 'jpa'],
+        badge: diagnosticWarningCount > 0 ? `${diagnosticWarningCount} avisos` : undefined,
+        disabled: !isLoaded,
+        onRun: () => setIsDiagnosticsOpen(true),
+      },
+      {
+        id: 'toggle-database-lens',
+        label: canvas.isDatabaseLensActive
+          ? 'Desativar Lente de Dados (Entity Lens)'
+          : 'Ativar Lente de Dados (Entity Lens)',
+        group: 'Ferramentas',
+        keywords: ['dados', 'database', 'sql', 'jpa', 'tables', 'entity'],
+        disabled: !hasCanvasNodes,
+        onRun: canvas.handleToggleDatabaseLens,
+      },
+      {
+        id: 'open-git-diff',
+        label: 'Abrir Modo PR / Git Diff Espacial',
+        group: 'Ferramentas',
+        keywords: ['git', 'diff', 'pr', 'branch'],
+        disabled: !isLoaded,
+        onRun: () => setIsGitDiffOpen(true),
+      },
+      {
+        id: 'open-path-finder',
+        label: 'Path Finder: encontrar caminho entre A e B',
+        group: 'Ferramentas',
+        keywords: ['path', 'finder', 'route', 'a->b'],
+        disabled: !isLoaded,
+        onRun: () => setIsPathFinderOpen(true),
+      },
+      {
+        id: 'open-stacktrace',
+        label: 'Importar Stacktrace Java → Grafo',
+        group: 'Ferramentas',
+        keywords: ['stacktrace', 'trace', 'exception', 'debug'],
+        disabled: !isLoaded,
+        onRun: () => setIsStacktraceOpen(true),
+      },
+      {
+        id: 'open-telemetry',
+        label: 'Overlay de Performance (OpenTelemetry / Jaeger)',
+        group: 'Ferramentas',
+        keywords: ['perf', 'telemetry', 'otel', 'jaeger', 'zipkin'],
+        disabled: !isLoaded,
+        onRun: () => setIsTelemetryOpen(true),
+      },
+      {
+        id: 'open-ai',
+        label: 'Assistente IA do Canvas',
+        group: 'Ferramentas',
+        keywords: ['ai', 'ia', 'explain', 'summary'],
+        disabled: !isLoaded,
+        onRun: () => setIsAiOpen(true),
+      },
+      {
+        id: 'open-export',
+        label: 'Exportar / Importar Fluxo (PNG, SVG, Mermaid, JSON)',
+        group: 'Ferramentas',
+        keywords: ['export', 'mermaid', 'png', 'svg', 'json'],
+        disabled: !isLoaded,
+        onRun: () => setIsExportOpen(true),
+      },
+      {
+        id: 'auto-layout',
+        label: 'Organizar nós da esquerda para a direita (Auto-Layout)',
+        group: 'Canvas',
+        keywords: ['layout', 'organize', 'arrange'],
+        disabled: !hasCanvasNodes,
+        onRun: canvas.handleAutoLayout,
+      },
+      {
+        id: 'fit-view',
+        label: 'Enquadrar todos os nós na tela (Fit View)',
+        group: 'Canvas',
+        keywords: ['fit', 'zoom', 'center'],
+        disabled: !hasCanvasNodes,
+        onRun: canvas.handleFitView,
+      },
+      {
+        id: 'cycle-group-by',
+        label: 'Alternar agrupamento visual (Off / Módulos / Pacotes)',
+        group: 'Canvas',
+        badge: groupByLabel,
+        keywords: ['group', 'module', 'package', 'agrupar'],
+        disabled: !hasCanvasNodes,
+        onRun: canvas.handleCycleGroupBy,
+      },
+      {
+        id: 'add-note',
+        label: 'Adicionar Nota adesiva no Canvas',
+        group: 'Canvas',
+        keywords: ['note', 'sticky', 'nota'],
+        disabled: !hasCanvasNodes,
+        onRun: canvas.handleAddNote,
+      },
+      {
+        id: 'clear-canvas',
+        label: 'Limpar Canvas atual',
+        group: 'Canvas',
+        keywords: ['clear', 'limpar', 'reset'],
+        disabled: !hasCanvasNodes,
+        onRun: canvas.handleClearCanvas,
+      },
+      {
+        id: 'cycle-theme',
+        label: 'Alternar tema (Escuro / Claro / Automático)',
+        group: 'Projeto',
+        badge: themeLabel,
+        keywords: ['theme', 'tema', 'dark', 'light', 'claro', 'escuro'],
+        onRun: cyclePreference,
+      },
+      {
+        id: 'toggle-tests',
+        label: workspace.projectStatus?.includeTests
+          ? 'Ocultar fontes de teste (src/test/java)'
+          : 'Incluir fontes de teste (src/test/java)',
+        group: 'Projeto',
+        keywords: ['tests', 'junit', 'test'],
+        disabled: !isLoaded,
+        onRun: workspace.handleToggleIncludeTests,
+      },
+      {
+        id: 'reload-project',
+        label: 'Reindexar projeto do disco (ignorar cache)',
+        group: 'Projeto',
+        keywords: ['reload', 'reindex', 'cache', 'refresh'],
+        disabled: !isLoaded,
+        onRun: () => void workspace.handleReloadProject(),
+      },
+      {
+        id: 'init-config',
+        label: 'Gerar .methodmesh/config.json na raiz do projeto',
+        group: 'Projeto',
+        keywords: ['config', 'json', 'settings'],
+        disabled: !isLoaded || workspace.isDemoActive || Boolean(workspace.projectStatus?.configLoaded),
+        onRun: () => void workspace.handleInitProjectConfig(),
+      },
+      {
+        id: 'toggle-sidebar',
+        label: isSidebarOpen ? 'Ocultar barra lateral' : 'Mostrar barra lateral',
+        group: 'Projeto',
+        keywords: ['sidebar', 'panel'],
+        disabled: !isLoaded,
+        onRun: () => setIsSidebarOpen((prev) => !prev),
+      },
+    ];
+  }, [
+    isLoaded,
+    hasCanvasNodes,
+    diagnosticWarningCount,
+    canvas.isDatabaseLensActive,
+    canvas.groupBy,
+    canvas.handleToggleDatabaseLens,
+    canvas.handleAutoLayout,
+    canvas.handleFitView,
+    canvas.handleCycleGroupBy,
+    canvas.handleAddNote,
+    canvas.handleClearCanvas,
+    themePreference,
+    resolvedTheme,
+    cyclePreference,
+    workspace.projectStatus?.includeTests,
+    workspace.projectStatus?.configLoaded,
+    workspace.isDemoActive,
+    workspace.handleToggleIncludeTests,
+    workspace.handleReloadProject,
+    workspace.handleInitProjectConfig,
+    isSidebarOpen,
+  ]);
+
+  const paletteFlowsAndProfiles = useMemo<PaletteFlowItem[]>(() => {
+    const items: PaletteFlowItem[] = [];
+    for (const profile of workspace.meshProfiles) {
+      const count = getMeshProfileServiceCount(profile);
+      items.push({
+        id: `mesh:${profile.id}`,
+        kind: 'mesh-profile',
+        label: profile.name,
+        subtitle: `${count} ${count === 1 ? 'serviço' : 'serviços'} · ${profile.projectPath}`,
+        badge: 'Perfil Mesh',
+        onRun: () =>
+          void workspace.handleLoadProject(
+            profile.projectPath,
+            profile.additionalProjectPaths.length > 0 ? profile.additionalProjectPaths : undefined,
+          ),
+      });
+    }
+    for (const rf of workspace.repoFlows) {
+      items.push({
+        id: `repo:${rf.id}`,
+        kind: 'repo-flow',
+        label: rf.name,
+        subtitle: rf.fileName,
+        badge: 'Fluxo Repo',
+        onRun: () => void workspace.handleLoadRepoFlow(rf),
+      });
+    }
+    for (const sf of workspace.savedFlows) {
+      items.push({
+        id: `local:${sf.id}`,
+        kind: 'local-flow',
+        label: sf.name,
+        subtitle: `${sf.snapshot.nodes.length} nós`,
+        badge: 'Fluxo Local',
+        onRun: () => void workspace.handleLoadFlow(sf),
+      });
+    }
+    return items;
+  }, [
+    workspace.meshProfiles,
+    workspace.repoFlows,
+    workspace.savedFlows,
+    workspace.handleLoadProject,
+    workspace.handleLoadRepoFlow,
+    workspace.handleLoadFlow,
+  ]);
+
+  const paletteTables = useMemo<PaletteTableItem[]>(() => {
+    const tables = canvas.databaseImpact?.tables ?? [];
+    return tables.map((t) => ({
+      tableName: t.tableName,
+      entityName: t.entityName,
+      operations: t.operations,
+      methodIds: t.methodIds,
+      onRun: () => {
+        if (!canvas.isDatabaseLensActive) {
+          canvas.handleToggleDatabaseLens();
+        }
+        const firstMethodId = t.methodIds[0];
+        if (firstMethodId) {
+          canvas.handleFocusOpenNode(firstMethodId);
+        }
+      },
+    }));
+  }, [
+    canvas.databaseImpact,
+    canvas.isDatabaseLensActive,
+    canvas.handleToggleDatabaseLens,
+    canvas.handleFocusOpenNode,
+  ]);
 
   return (
     <div className="h-screen w-screen flex flex-col overflow-hidden bg-[#08090A] text-[#F7F8F8]">
@@ -372,6 +651,9 @@ export function App() {
             entryPointCount={
               workspace.projectStatus?.stats?.entryPointCount ?? workspace.entryPoints.length
             }
+            actions={paletteActions}
+            flowsAndProfiles={paletteFlowsAndProfiles}
+            databaseTables={paletteTables}
             onClose={() => setIsSearchOpen(false)}
             onSelectMethod={(method) => void canvas.handleOpenRootMethod(method)}
           />
