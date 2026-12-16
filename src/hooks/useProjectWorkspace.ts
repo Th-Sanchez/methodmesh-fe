@@ -16,6 +16,7 @@ import {
 import type { MethodFlowEdge, MethodFlowNode, NoteFlowNode } from '../canvas/types';
 import type {
   MethodSummaryDto,
+  ProjectLoadResponse,
   ProjectReloadEventDto,
   ProjectStatusResponse,
   RepoFlowSummaryDto,
@@ -597,6 +598,33 @@ export function useProjectWorkspace({
     }
   }, [setBannerError, setBannerNotice]);
 
+  const handleApplyReloadedProject = useCallback(
+    async (result: ProjectLoadResponse) => {
+      setProjectStatus({
+        loaded: true,
+        projectName: result.projectName,
+        projectPath: result.projectPath,
+        sourceRoots: result.sourceRoots,
+        indexedAt: result.indexedAt,
+        stats: result.stats,
+        includeTests: Boolean(result.includeTests),
+        additionalProjectPaths: result.additionalProjectPaths ?? [],
+        configLoaded: Boolean(result.configLoaded),
+        configPath: result.configPath ?? null,
+        configWarnings: result.configWarnings ?? [],
+        loadedFromCache: Boolean(result.loadedFromCache),
+        indexDurationMs: result.indexDurationMs ?? 0,
+      });
+      setEntryPoints(result.entryPoints);
+      setRepoFlows(await listRepoFlows().catch(() => [] as RepoFlowSummaryDto[]));
+      await refreshOpenNodes();
+      setBannerNotice(
+        `Configuração salva e projeto reindexado (${result.stats.methodCount} métodos, ${result.stats.entryPointCount} entry points).`,
+      );
+    },
+    [refreshOpenNodes, setBannerNotice],
+  );
+
   const handleImportSnapshot = useCallback(
     async (snapshot: CanvasSnapshot, importedProjectName: string | null) => {
       setBannerError(null);
@@ -632,6 +660,7 @@ export function useProjectWorkspace({
     handleReloadProject,
     handleToggleIncludeTests,
     handleInitProjectConfig,
+    handleApplyReloadedProject,
     handleSaveMeshProfile,
     handleDeleteMeshProfile,
     handleSaveFlow,

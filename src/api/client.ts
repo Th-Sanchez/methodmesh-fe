@@ -16,11 +16,13 @@ import type {
   MethodImpactResponse,
   MethodPathsResponse,
   MethodSearchResponse,
+  ProjectConfigDto,
   ProjectDiagnosticsResponse,
   ProjectLoadResponse,
   ProjectStatusResponse,
   RepoFlowDetailDto,
   RepoFlowSummaryDto,
+  SaveProjectConfigResponse,
   StacktraceResolveResponse,
   TelemetryTraceResponse,
   TypeDetailResponse,
@@ -146,6 +148,38 @@ export async function initProjectConfig(): Promise<InitConfigResponse> {
   }
   return requestJson<InitConfigResponse>('/api/project/config/init', {
     method: 'POST',
+  });
+}
+
+export async function getProjectConfig(): Promise<ProjectConfigDto> {
+  if (demoModeEnabled) {
+    return {
+      configFileFound: false,
+      configPath: null,
+      additionalProjectPaths: [],
+      excludeDirs: ['generated', 'target', 'build'],
+      customHttpAnnotations: {},
+      customApiClientPrefixes: [],
+      dependencyPackages: [],
+      connectionFactoryMethods: [],
+      publicRoutes: ['/health', '/actuator/**'],
+      includeTests: false,
+      decompileBinaryJars: true,
+      warnings: [],
+    };
+  }
+  return requestJson<ProjectConfigDto>('/api/project/config');
+}
+
+export async function saveProjectConfig(
+  config: Partial<ProjectConfigDto>,
+): Promise<SaveProjectConfigResponse> {
+  if (demoModeEnabled) {
+    throw new ApiError(400, 'DEMO_MODE', 'Edição de .methodmesh/config.json indisponível no Modo Demo.');
+  }
+  return requestJson<SaveProjectConfigResponse>('/api/project/config', {
+    method: 'PUT',
+    body: JSON.stringify(config),
   });
 }
 

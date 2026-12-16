@@ -96,6 +96,27 @@ export interface InitConfigResponse {
   content: string;
 }
 
+export interface ProjectConfigDto {
+  configFileFound: boolean;
+  configPath: string | null;
+  additionalProjectPaths: string[];
+  excludeDirs: string[];
+  customHttpAnnotations: Record<string, string>;
+  customApiClientPrefixes: string[];
+  dependencyPackages: string[];
+  connectionFactoryMethods: string[];
+  publicRoutes: string[];
+  includeTests: boolean;
+  decompileBinaryJars: boolean;
+  warnings: string[];
+}
+
+export interface SaveProjectConfigResponse {
+  configPath: string;
+  config: ProjectConfigDto;
+  reloadedProject: ProjectLoadResponse;
+}
+
 export interface IdeOpenResponse {
   opened: boolean;
   method: string;

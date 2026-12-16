@@ -29,6 +29,7 @@ import {
   RefreshCw,
   Route,
   Search,
+  Settings2,
   Sparkles,
   StickyNote,
   Sun,
@@ -72,6 +73,7 @@ interface TopBarProps {
   onExitDemo: () => void;
   onReloadProject: () => void;
   onInitProjectConfig: () => void;
+  onOpenProjectConfig: () => void;
   onToggleIncludeTests: () => void;
   onOpenDiagnostics: () => void;
   onOpenArchitectureMap: () => void;
@@ -119,6 +121,7 @@ export function TopBar({
   onExitDemo,
   onReloadProject,
   onInitProjectConfig,
+  onOpenProjectConfig,
   onToggleIncludeTests,
   onOpenDiagnostics,
   onOpenArchitectureMap,
@@ -507,23 +510,42 @@ export function TopBar({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5 min-w-0">
                         {isLoaded && projectStatus?.configLoaded ? (
-                          <span
-                            title={projectStatus.configPath ?? '.methodmesh/config.json'}
-                            className="inline-flex items-center gap-1 rounded border border-[#46A758]/35 bg-[#46A758]/10 px-1.5 py-0.5 text-[10.5px] text-[#7AD08A] truncate"
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSwitcherOpen(false);
+                              onOpenProjectConfig();
+                            }}
+                            title={projectStatus.configPath ?? 'Editar .methodmesh/config.json'}
+                            className="inline-flex items-center gap-1 rounded border border-[#46A758]/35 bg-[#46A758]/10 px-1.5 py-0.5 text-[10.5px] text-[#7AD08A] hover:bg-[#46A758]/20 transition cursor-pointer truncate"
                           >
                             <CheckCircle2 className="h-3 w-3 shrink-0" />
                             <span className="truncate">config.json ativo</span>
-                          </span>
-                        ) : isLoaded && !isDemoActive ? (
-                          <button
-                            type="button"
-                            onClick={onInitProjectConfig}
-                            title="Criar arquivo .methodmesh/config.json de exemplo na raiz do projeto"
-                            className="inline-flex items-center gap-1 rounded border border-white/[0.09] bg-white/[0.03] px-2 py-0.5 text-[10.5px] text-[#B4B8C2] hover:text-[#F7F8F8] hover:border-white/[0.18] transition cursor-pointer"
-                          >
-                            <FileCode2 className="h-3 w-3 text-[#8A8F98]" />
-                            Gerar config.json
+                            <Settings2 className="h-2.5 w-2.5 ml-0.5 shrink-0" />
                           </button>
+                        ) : isLoaded && !isDemoActive ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSwitcherOpen(false);
+                                onOpenProjectConfig();
+                              }}
+                              title="Abrir editor visual de .methodmesh/config.json"
+                              className="inline-flex items-center gap-1 rounded border border-white/[0.09] bg-white/[0.03] px-2 py-0.5 text-[10.5px] text-[#B4B8C2] hover:text-[#F7F8F8] hover:border-white/[0.18] transition cursor-pointer"
+                            >
+                              <Settings2 className="h-3 w-3 text-[#8A8F98]" />
+                              Configurar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={onInitProjectConfig}
+                              title="Criar arquivo .methodmesh/config.json padrão"
+                              className="inline-flex items-center gap-1 rounded border border-white/[0.09] bg-white/[0.03] px-1.5 py-0.5 text-[10.5px] text-[#8A8F98] hover:text-[#F7F8F8] transition cursor-pointer"
+                            >
+                              <FileCode2 className="h-3 w-3" />
+                            </button>
+                          </div>
                         ) : (
                           <span className="text-[10.5px] text-[#5C6066]">
                             Suporta <code className="font-mono text-[#8A8F98]">.methodmesh/config.json</code>

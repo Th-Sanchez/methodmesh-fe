@@ -53,6 +53,9 @@ const DiagnosticsModal = lazy(() =>
 const ArchitectureMapModal = lazy(() =>
   import('./components/ArchitectureMapModal').then((m) => ({ default: m.ArchitectureMapModal })),
 );
+const ProjectConfigModal = lazy(() =>
+  import('./components/ProjectConfigModal').then((m) => ({ default: m.ProjectConfigModal })),
+);
 
 export function App() {
   const { preference: themePreference, resolvedTheme, cyclePreference } = useTheme();
@@ -66,6 +69,7 @@ export function App() {
   const [isArchitectureMapOpen, setIsArchitectureMapOpen] = useState(false);
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isAiOpen, setIsAiOpen] = useState(false);
+  const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [inspectedTypeFqn, setInspectedTypeFqn] = useState<string | null>(null);
   const [isNarrowViewport, setIsNarrowViewport] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.innerWidth < 960 : false,
@@ -357,6 +361,14 @@ export function App() {
         onRun: () => void workspace.handleReloadProject(),
       },
       {
+        id: 'open-project-config',
+        label: 'Configurar projeto (.methodmesh/config.json)',
+        group: 'Projeto',
+        keywords: ['config', 'json', 'settings', 'wizard', 'exclude', 'apiclient'],
+        disabled: !isLoaded || workspace.isDemoActive,
+        onRun: () => setIsConfigOpen(true),
+      },
+      {
         id: 'init-config',
         label: 'Gerar .methodmesh/config.json na raiz do projeto',
         group: 'Projeto',
@@ -491,6 +503,7 @@ export function App() {
         onExitDemo={workspace.handleExitDemoMode}
         onReloadProject={() => void workspace.handleReloadProject()}
         onInitProjectConfig={() => void workspace.handleInitProjectConfig()}
+        onOpenProjectConfig={() => setIsConfigOpen(true)}
         onToggleIncludeTests={workspace.handleToggleIncludeTests}
         onOpenDiagnostics={() => setIsDiagnosticsOpen(true)}
         onOpenArchitectureMap={() => setIsArchitectureMapOpen(true)}
@@ -735,6 +748,14 @@ export function App() {
             hasActiveDiff={canvas.activeDiffSummary !== null}
             activeTraceHeader={canvas.activeTraceSummary?.exceptionHeader ?? null}
             onClose={() => setIsAiOpen(false)}
+          />
+        )}
+
+        {isConfigOpen && (
+          <ProjectConfigModal
+            isOpen={isConfigOpen}
+            onClose={() => setIsConfigOpen(false)}
+            onConfigSaved={(reloaded) => workspace.handleApplyReloadedProject(reloaded)}
           />
         )}
 
