@@ -31,6 +31,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { getArchitectureMap } from '../api/client';
+import { useTheme } from '../utils/ThemeContext';
 import type {
   ArchitectureBridgeDto,
   ArchitectureGroupBy,
@@ -322,6 +323,7 @@ export function ArchitectureMapModal({
   onOpenBridges,
   onOpenEntryPoint,
 }: ArchitectureMapModalProps) {
+  const { resolvedTheme } = useTheme();
   const [groupBy, setGroupBy] = useState<ArchitectureGroupBy | undefined>(undefined);
   const [data, setData] = useState<ArchitectureMapResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -569,6 +571,7 @@ export function ArchitectureMapModal({
                   nodes={flowNodes}
                   edges={flowEdges}
                   nodeTypes={NODE_TYPES}
+                  colorMode={resolvedTheme}
                   fitView
                   fitViewOptions={{ padding: 0.28, maxZoom: 1.15 }}
                   minZoom={0.2}
@@ -591,7 +594,7 @@ export function ArchitectureMapModal({
                     variant={BackgroundVariant.Dots}
                     gap={20}
                     size={1}
-                    color="rgba(255,255,255,0.08)"
+                    color={resolvedTheme === 'light' ? 'rgba(15,23,42,0.16)' : 'rgba(255,255,255,0.08)'}
                   />
                   <Controls
                     showInteractive={false}
@@ -600,8 +603,8 @@ export function ArchitectureMapModal({
                   <MiniMap
                     pannable
                     zoomable
-                    nodeColor={() => '#2A2D36'}
-                    maskColor="rgba(8,9,11,0.75)"
+                    nodeColor={() => (resolvedTheme === 'light' ? '#CBD5E1' : '#2A2D36')}
+                    maskColor={resolvedTheme === 'light' ? 'rgba(244,245,247,0.75)' : 'rgba(8,9,11,0.75)'}
                     className="!bg-[#111216] !border !border-white/[0.08] !rounded-lg"
                   />
                 </ReactFlow>

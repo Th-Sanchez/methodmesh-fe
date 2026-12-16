@@ -19,6 +19,8 @@ import {
   LayoutGrid,
   Loader2,
   Maximize2,
+  Monitor,
+  Moon,
   MoreHorizontal,
   Network,
   PanelLeft,
@@ -29,6 +31,7 @@ import {
   Search,
   Sparkles,
   StickyNote,
+  Sun,
   Trash2,
   Undo2,
   X,
@@ -36,6 +39,7 @@ import {
 } from 'lucide-react';
 import type { ProjectStatusResponse } from '../types/api';
 import type { GroupByMode } from '../utils/canvasStorage';
+import { useTheme } from '../utils/ThemeContext';
 import {
   type MeshProfile,
   findMatchingMeshProfile,
@@ -140,6 +144,7 @@ export function TopBar({
   onUndo,
   onRedo,
 }: TopBarProps) {
+  const { preference: themePreference, resolvedTheme, cyclePreference } = useTheme();
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [headerWidth, setHeaderWidth] = useState<number>(() =>
@@ -1233,6 +1238,28 @@ export function TopBar({
             </button>
           </>
         )}
+
+        <button
+          type="button"
+          onClick={cyclePreference}
+          title={
+            themePreference === 'auto'
+              ? `Tema: Automático (${resolvedTheme === 'light' ? 'Claro' : 'Escuro'}) — clique para alternar`
+              : themePreference === 'light'
+                ? 'Tema: Claro (Light) — clique para alternar para Automático'
+                : 'Tema: Escuro (Obsidian) — clique para alternar para Claro'
+          }
+          aria-label="Alternar tema"
+          className="h-7 w-7 inline-flex items-center justify-center rounded-md border border-white/[0.08] bg-[#141518] text-[#8A8F98] hover:text-[#F7F8F8] hover:border-white/[0.15] transition cursor-pointer shrink-0"
+        >
+          {themePreference === 'auto' ? (
+            <Monitor className="h-3.5 w-3.5 text-[#5EEAD4]" />
+          ) : themePreference === 'light' ? (
+            <Sun className="h-3.5 w-3.5 text-[#E5A93B]" />
+          ) : (
+            <Moon className="h-3.5 w-3.5" />
+          )}
+        </button>
       </div>
     </header>
   );

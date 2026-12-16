@@ -4,6 +4,7 @@ import type { ThemedToken } from 'shiki/core';
 import type { MethodFlowNode } from '../canvas/types';
 import type { OutgoingCallDto } from '../types/api';
 import { tokenizeSource } from '../utils/shikiHighlighter';
+import { useTheme } from '../utils/ThemeContext';
 import { ClassContextPanel } from './method-node/ClassContextPanel';
 import { MethodCodeBody } from './method-node/MethodCodeBody';
 import { MethodNodeHeader } from './method-node/MethodNodeHeader';
@@ -32,6 +33,7 @@ function isInspectableExternalCall(call: OutgoingCallDto): boolean {
 }
 
 function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) {
+  const { resolvedTheme } = useTheme();
   const {
     method,
     isHighlighted,
@@ -134,7 +136,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
 
   useEffect(() => {
     let cancelled = false;
-    void tokenizeSource(method.sourceCode, method.filePath).then((tokens) => {
+    void tokenizeSource(method.sourceCode, method.filePath, resolvedTheme).then((tokens) => {
       if (!cancelled) {
         setTokensByLine(tokens);
       }
@@ -142,7 +144,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
     return () => {
       cancelled = true;
     };
-  }, [method.sourceCode, method.filePath]);
+  }, [method.sourceCode, method.filePath, resolvedTheme]);
 
   useEffect(() => {
     updateNodeInternals(id);

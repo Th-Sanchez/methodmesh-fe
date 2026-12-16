@@ -5,6 +5,7 @@ import { getTypeDetail } from '../api/client';
 import type { MethodSummaryDto, TypeDetailResponse } from '../types/api';
 import type { IdePreference } from '../utils/ideLinks';
 import { tokenizeSource } from '../utils/shikiHighlighter';
+import { useTheme } from '../utils/ThemeContext';
 import { getTypeRoleMeta } from '../utils/typeBadges';
 
 interface TypeInspectorModalProps {
@@ -24,6 +25,7 @@ export function TypeInspectorModal({
   onOpenMethodOnCanvas,
   onOpenInIde,
 }: TypeInspectorModalProps) {
+  const { resolvedTheme } = useTheme();
   const [detail, setDetail] = useState<TypeDetailResponse | null>(null);
   const [tokensByLine, setTokensByLine] = useState<ThemedToken[][] | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -49,7 +51,7 @@ export function TypeInspectorModal({
         }
         setDetail(res);
         if (res.sourceCode) {
-          const tokens = await tokenizeSource(res.sourceCode, res.filePath);
+          const tokens = await tokenizeSource(res.sourceCode, res.filePath, resolvedTheme);
           if (!cancelled) {
             setTokensByLine(tokens);
           }
@@ -69,7 +71,7 @@ export function TypeInspectorModal({
     return () => {
       cancelled = true;
     };
-  }, [typeFqn]);
+  }, [typeFqn, resolvedTheme]);
 
   useEffect(() => {
     if (!typeFqn) {

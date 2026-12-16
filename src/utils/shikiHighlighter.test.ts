@@ -8,9 +8,14 @@ describe('shikiHighlighter', () => {
     expect(detectSourceLanguage(null)).toBe('java');
   });
 
-  it('tokenizes both Java and Kotlin snippets cleanly', async () => {
-    const ktTokens = await tokenizeSource('fun hello(name: String) = "hi $name"', 'Demo.kt');
+  it('tokenizes both Java and Kotlin snippets in dark and light themes cleanly', async () => {
+    const ktTokens = await tokenizeSource('fun hello(name: String) = "hi $name"', 'Demo.kt', 'dark');
     expect(ktTokens).toHaveLength(1);
     expect(ktTokens[0].map((t) => t.content).join('')).toBe('fun hello(name: String) = "hi $name"');
+
+    const javaDark = await tokenizeSource('public class Demo {}', 'Demo.java', 'dark');
+    const javaLight = await tokenizeSource('public class Demo {}', 'Demo.java', 'light');
+    expect(javaLight).toHaveLength(1);
+    expect(javaDark[0].map((t) => t.color)).not.toEqual(javaLight[0].map((t) => t.color));
   });
 });

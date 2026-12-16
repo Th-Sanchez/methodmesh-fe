@@ -1,10 +1,13 @@
 import { createHighlighterCore, type HighlighterCore, type ThemedToken } from 'shiki/core';
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
 import githubDarkDefault from '@shikijs/themes/github-dark-default';
+import githubLightDefault from '@shikijs/themes/github-light-default';
 
-const THEME_NAME = 'github-dark-default';
+const DARK_THEME_NAME = 'github-dark-default';
+const LIGHT_THEME_NAME = 'github-light-default';
 
 export type SupportedSourceLang = 'java' | 'kotlin';
+export type ShikiThemeMode = 'dark' | 'light';
 
 let highlighterPromise: Promise<HighlighterCore> | null = null;
 const loadedLangs = new Set<SupportedSourceLang>();
@@ -13,7 +16,7 @@ const tokenCache = new Map<string, ThemedToken[][]>();
 function getHighlighter(): Promise<HighlighterCore> {
   if (!highlighterPromise) {
     highlighterPromise = createHighlighterCore({
-      themes: [githubDarkDefault],
+      themes: [githubDarkDefault, githubLightDefault],
       langs: [],
       engine: createJavaScriptRegexEngine(),
     });
@@ -48,9 +51,11 @@ export function detectSourceLanguage(filePath?: string | null): SupportedSourceL
 export async function tokenizeSource(
   sourceCode: string,
   filePath?: string | null,
+  themeMode: ShikiThemeMode = 'dark',
 ): Promise<ThemedToken[][]> {
   const lang = detectSourceLanguage(filePath);
-  const cacheKey = `${lang}::${sourceCode}`;
+  const shikiTheme = themeMode === 'light' ? LIGHT_THEME_NAME : DARK_THEME_NAME;
+  const cacheKey = `${themeMode}::${lang}::${sourceCode}`;
   const cached = tokenCache.get(cacheKey);
   if (cached) {
     return cached;
@@ -60,7 +65,7 @@ export async function tokenizeSource(
   await ensureLanguageLoaded(highlighter, lang);
   const { tokens } = highlighter.codeToTokens(sourceCode, {
     lang,
-    theme: THEME_NAME,
+    theme: shikiTheme,
   });
 
   if (tokenCache.size > 400) {
@@ -70,6 +75,9 @@ export async function tokenizeSource(
   return tokens;
 }
 
-export function tokenizeJavaSource(sourceCode: string): Promise<ThemedToken[][]> {
-  return tokenizeSource(sourceCode, 'File.java');
+export function tokenizeJavaSource(
+  sourceCode: string,
+  themeMode: ShikiThemeMode = 'dark',
+): Promise<ThemedToken[][]> {
+  return tokenizeSource(sourceCode, 'File.java', themeMode);
 }

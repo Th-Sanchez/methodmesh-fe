@@ -15,6 +15,7 @@ import { GroupBackdropNode } from '../components/GroupBackdropNode';
 import { MethodNode } from '../components/MethodNode';
 import { NoteNode } from '../components/NoteNode';
 import { getTypeRoleMeta } from '../utils/typeBadges';
+import { useTheme } from '../utils/ThemeContext';
 import type { CanvasFlowNode, MethodFlowEdge } from './types';
 
 const nodeTypes = {
@@ -78,6 +79,7 @@ export function SpatialCanvas({
   onNodesChange,
   onEdgesChange,
 }: SpatialCanvasProps) {
+  const { resolvedTheme } = useTheme();
   const { fitView, setCenter, getNode } = useReactFlow<CanvasFlowNode, MethodFlowEdge>();
 
   useEffect(() => {
@@ -111,14 +113,14 @@ export function SpatialCanvas({
   }, [fitViewNonce, fitView]);
 
   return (
-    <div className="h-full w-full bg-[#08090A]">
+    <div className={`h-full w-full ${resolvedTheme === 'light' ? 'bg-[#F4F5F7]' : 'bg-[#08090A]'}`}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
         nodeTypes={nodeTypes}
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
-        colorMode="dark"
+        colorMode={resolvedTheme}
         minZoom={0.2}
         maxZoom={1.75}
         fitView
@@ -126,14 +128,14 @@ export function SpatialCanvas({
         proOptions={{ hideAttribution: true }}
         defaultEdgeOptions={{
           type: 'default',
-          style: { stroke: '#3A3D45', strokeWidth: 1.5 },
+          style: { stroke: resolvedTheme === 'light' ? '#94A3B8' : '#3A3D45', strokeWidth: 1.5 },
         }}
       >
         <Background
           variant={BackgroundVariant.Dots}
           gap={20}
           size={1}
-          color="#1D1F24"
+          color={resolvedTheme === 'light' ? '#CBD5E1' : '#1D1F24'}
         />
 
         <LinearZoomControls />
@@ -143,7 +145,7 @@ export function SpatialCanvas({
           zoomable
           nodeColor={(node) => {
             if (node.type === 'groupBackdrop') {
-              return 'rgba(255,255,255,0.06)';
+              return resolvedTheme === 'light' ? 'rgba(15,23,42,0.06)' : 'rgba(255,255,255,0.06)';
             }
             if (node.type === 'noteNode') {
               return '#E5A93B';
@@ -153,7 +155,7 @@ export function SpatialCanvas({
               node.data.method.typeAnnotations,
             ).minimapColor;
           }}
-          maskColor="rgba(8, 9, 10, 0.72)"
+          maskColor={resolvedTheme === 'light' ? 'rgba(244, 245, 247, 0.72)' : 'rgba(8, 9, 10, 0.72)'}
           className="!m-4 hidden sm:block"
         />
       </ReactFlow>
