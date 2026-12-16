@@ -126,6 +126,12 @@ export function getEffectBadgeClasses(badge: string): string {
   if (badge.startsWith('@FeignClient') || badge === '@HttpExchange' || badge.startsWith('HTTP:')) {
     return 'border-[#D08770]/40 bg-[#D08770]/12 text-[#F0B49E]';
   }
+  if (badge === '@AOP') {
+    return 'border-[#A855F7]/35 bg-[#A855F7]/15 text-[#D8B4FE]';
+  }
+  if (badge === '@Mapper') {
+    return 'border-[#2DD4BF]/35 bg-[#2DD4BF]/12 text-[#5EEAD4]';
+  }
   if (
     badge.startsWith('@PreAuthorize') ||
     badge.startsWith('@PostAuthorize') ||

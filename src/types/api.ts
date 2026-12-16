@@ -288,6 +288,7 @@ export interface MethodDetailResponse {
   isTrivialAccessor?: boolean;
   isReadOnly?: boolean;
   externalArtifact?: string | null;
+  aopAdvices?: MethodSummaryDto[];
 }
 
 export interface MethodDiagnosticDto {

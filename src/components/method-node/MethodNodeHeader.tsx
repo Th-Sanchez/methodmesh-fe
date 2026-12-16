@@ -199,8 +199,10 @@ export function MethodNodeHeader({
   onCloseSubtree,
 }: MethodNodeHeaderProps) {
   const incomingCallers = method.incomingCallers ?? [];
+  const aopAdvices = method.aopAdvices ?? [];
   const effectBadges = method.effectBadges ?? [];
   const diagnostics = method.diagnostics ?? [];
+  const [aopOpen, setAopOpen] = useState(false);
   const uniqueDbBadges = useMemo(() => {
     const map = new Map<string, TableAccessDto>();
     for (const acc of dbAccesses ?? []) {
@@ -379,6 +381,74 @@ export function MethodNodeHeader({
 
       {/* Quiet Monochrome Header Actions */}
       <div className="flex items-center gap-0.5 shrink-0 pt-0.5">
+        {/* Spring AOP Intercepting Advices (@Aspect) */}
+        {aopAdvices.length > 0 && (
+          <div className="relative">
+            <button
+              type="button"
+              title={`${aopAdvices.length} interceptador(es) @Aspect — clique para abrir o advice no canvas`}
+              onClick={(e) => {
+                e.stopPropagation();
+                setAopOpen((prev) => !prev);
+              }}
+              className={`nodrag mr-1 h-6 inline-flex items-center gap-1 rounded border px-1.5 font-mono text-[10px] tabular-nums transition cursor-pointer ${
+                aopOpen
+                  ? 'border-[#A855F7]/65 bg-[#A855F7]/20 text-[#D8B4FE]'
+                  : 'border-[#A855F7]/35 bg-[#A855F7]/10 text-[#D8B4FE] hover:border-[#A855F7]/60'
+              }`}
+            >
+              <span>@AOP</span>
+              <span>({aopAdvices.length})</span>
+            </button>
+
+            {aopOpen && (
+              <div className="nodrag nowheel absolute right-0 top-full z-50 mt-1.5 w-72 rounded-lg border border-white/[0.1] bg-[#16171B] shadow-[0_18px_48px_rgba(0,0,0,0.78)] overflow-hidden font-sans">
+                <div className="flex items-center justify-between border-b border-white/[0.07] px-3 py-1.5">
+                  <span className="text-[11px] font-medium text-[#D8B4FE]">
+                    Interceptadores @Aspect ({aopAdvices.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setAopOpen(false)}
+                    className="rounded p-0.5 text-[#5C6066] hover:text-[#F7F8F8] hover:bg-white/[0.06] cursor-pointer"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </div>
+                <div className="max-h-56 overflow-y-auto py-1">
+                  {aopAdvices.map((advice) => {
+                    const alreadyOpen = expandedSet.has(advice.id);
+                    return (
+                      <button
+                        key={advice.id}
+                        type="button"
+                        title={advice.id}
+                        onClick={() => {
+                          onExpandCaller(method.id, advice.id);
+                          setAopOpen(false);
+                        }}
+                        className="w-full px-3 py-1.5 text-left hover:bg-white/[0.05] transition flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="h-1.5 w-1.5 rounded-full shrink-0 bg-[#A855F7]" />
+                          <span className="font-mono text-[11.5px] text-[#E3E4E8] truncate">
+                            {advice.className}
+                            <span className="text-[#5C6066]">#</span>
+                            {advice.methodName}
+                          </span>
+                        </div>
+                        <span className="font-mono text-[10px] text-[#5C6066] shrink-0">
+                          {alreadyOpen ? 'open' : shortenPackage(advice.packageName)}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Spring / Architecture Diagnostics Trigger */}
         {diagnostics.length > 0 && (
           <div ref={diagnosticsRef} className="relative">
