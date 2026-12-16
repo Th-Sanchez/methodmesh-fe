@@ -364,7 +364,7 @@ export function App() {
         id: 'open-project-config',
         label: 'Configurar projeto (.methodmesh/config.json)',
         group: 'Projeto',
-        keywords: ['config', 'json', 'settings', 'wizard', 'exclude', 'apiclient'],
+        keywords: ['config', 'json', 'settings', 'wizard', 'exclude', 'httpclient', 'routes'],
         disabled: !isLoaded || workspace.isDemoActive,
         onRun: () => setIsConfigOpen(true),
       },

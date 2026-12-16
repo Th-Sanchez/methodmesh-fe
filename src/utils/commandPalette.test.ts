@@ -15,10 +15,10 @@ describe('commandPalette utilities', () => {
     expect(parsePaletteQuery('> layout')).toEqual({ mode: 'actions', cleanQuery: 'layout' });
     expect(parsePaletteQuery('@checkout')).toEqual({ mode: 'flows', cleanQuery: 'checkout' });
     expect(parsePaletteQuery('#orders')).toEqual({ mode: 'tables', cleanQuery: 'orders' });
-    expect(parsePaletteQuery('/v1/merchants')).toEqual({ mode: 'routes', cleanQuery: '/v1/merchants' });
-    expect(parsePaletteQuery('MerchantService findBySlug')).toEqual({
+    expect(parsePaletteQuery('/v1/orders')).toEqual({ mode: 'routes', cleanQuery: '/v1/orders' });
+    expect(parsePaletteQuery('OrderService findByCode')).toEqual({
       mode: 'all',
-      cleanQuery: 'MerchantService findBySlug',
+      cleanQuery: 'OrderService findByCode',
     });
   });
 
@@ -62,7 +62,7 @@ describe('commandPalette utilities', () => {
         id: 'mesh:fin',
         kind: 'mesh-profile',
         label: 'Ecossistema Financeiro',
-        subtitle: '3 serviços · C:/work/api-settlement',
+        subtitle: '3 serviços · C:/work/order-service',
         badge: 'Mesh',
         onRun: noop,
       },
@@ -79,22 +79,22 @@ describe('commandPalette utilities', () => {
 
     const tables: PaletteTableItem[] = [
       {
-        tableName: 'financial_cycles',
-        entityName: 'FinancialCycle',
+        tableName: 'billing_cycles',
+        entityName: 'BillingCycle',
         operations: ['READ', 'WRITE'],
         methodIds: ['m1'],
         onRun: noop,
       },
       {
-        tableName: 'merchants',
-        entityName: 'Merchant',
+        tableName: 'orders',
+        entityName: 'Order',
         operations: ['READ'],
         methodIds: ['m2'],
         onRun: noop,
       },
     ];
-    expect(filterPaletteTables(tables, 'financial write').map((t) => t.tableName)).toEqual([
-      'financial_cycles',
+    expect(filterPaletteTables(tables, 'billing write').map((t) => t.tableName)).toEqual([
+      'billing_cycles',
     ]);
   });
 });

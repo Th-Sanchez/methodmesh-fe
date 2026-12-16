@@ -217,13 +217,13 @@ export function ProjectConfigModal({
                       Serviços Adicionais (Cross-Service Mesh)
                     </label>
                     <p className="text-[11px] text-[#8A8F98] mb-1.5">
-                      1 caminho por linha (absoluto ou relativo, ex.: <code className="font-mono">../api-merchant</code>).
+                      1 caminho por linha (absoluto ou relativo, ex.: <code className="font-mono">../billing-service</code>).
                     </p>
                     <textarea
                       rows={3}
                       value={additionalPathsText}
                       onChange={(e) => setAdditionalPathsText(e.target.value)}
-                      placeholder="../api-merchant&#10;C:\Projects\billing-service"
+                      placeholder="../billing-service&#10;C:\Projects\inventory-service"
                       className="w-full rounded-md border border-white/[0.09] bg-[#0C0D0F] px-3 py-2 font-mono text-[11.5px] text-[#F7F8F8] placeholder:text-[#52555E] focus:border-[#5E6AD2] focus:outline-none"
                     />
                   </div>
@@ -249,7 +249,7 @@ export function ProjectConfigModal({
                       type="text"
                       value={apiClientPrefixesText}
                       onChange={(e) => setApiClientPrefixesText(e.target.value)}
-                      placeholder="apiClient, legacyHttp"
+                      placeholder="httpClient, legacyGateway"
                       className="w-full h-8 rounded-md border border-white/[0.09] bg-[#0C0D0F] px-3 font-mono text-[11.5px] text-[#F7F8F8] placeholder:text-[#52555E] focus:border-[#5E6AD2] focus:outline-none"
                     />
                   </div>
@@ -291,7 +291,7 @@ export function ProjectConfigModal({
                       rows={3}
                       value={dependencyPackagesText}
                       onChange={(e) => setDependencyPackagesText(e.target.value)}
-                      placeholder="com.empresa.apicore&#10;com.empresa.apiclient"
+                      placeholder="com.acme.common&#10;com.acme.http"
                       className="w-full rounded-md border border-white/[0.09] bg-[#0C0D0F] px-3 py-2 font-mono text-[11.5px] text-[#F7F8F8] placeholder:text-[#52555E] focus:border-[#5E6AD2] focus:outline-none"
                     />
                   </div>
