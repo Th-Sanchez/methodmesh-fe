@@ -245,7 +245,7 @@ export function EntryPointsPanel({
                       <span className="font-mono text-[12px] text-[#F7F8F8] truncate">
                         {ep.className}
                         <span className="text-[#5C6066]">#</span>
-                        <span className="text-[#C8CBD0] group-hover:text-white">{ep.signature}</span>
+                        <span className="text-[#C8CBD0] group-hover:text-[#F7F8F8]">{ep.signature}</span>
                       </span>
                     </div>
 

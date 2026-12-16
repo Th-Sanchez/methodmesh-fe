@@ -196,23 +196,25 @@ const MacroGroupNodeComponent = memo(function MacroGroupNodeComponent({
 
   return (
     <div
-      className="w-[260px] rounded-xl border bg-[#131418] transition-all shadow-[0_12px_32px_rgba(0,0,0,0.45)] overflow-hidden"
-      style={{
-        borderColor: isSelected ? accentColor : 'rgba(255,255,255,0.1)',
-        boxShadow: isSelected
-          ? `0 0 0 1px ${accentColor}, 0 16px 38px rgba(0,0,0,0.65)`
-          : undefined,
-      }}
+      className="w-[260px] rounded-xl border border-white/[0.1] bg-[#131418] transition-all shadow-[0_12px_32px_rgba(0,0,0,0.45)] overflow-hidden"
+      style={
+        isSelected
+          ? {
+              borderColor: accentColor,
+              boxShadow: `0 0 0 1px ${accentColor}, 0 16px 38px rgba(0,0,0,0.65)`,
+            }
+          : undefined
+      }
     >
       <Handle
         type="target"
         position={Position.Left}
-        className="!w-2.5 !h-2.5 !bg-[#1E2028] !border-2 !border-white/30"
+        className="!w-2.5 !h-2.5 !bg-[#5E6AD2] !border-2 !border-[#F7F8F8]"
       />
       <Handle
         type="source"
         position={Position.Right}
-        className="!w-2.5 !h-2.5 !bg-[#1E2028] !border-2 !border-white/30"
+        className="!w-2.5 !h-2.5 !bg-[#5E6AD2] !border-2 !border-[#F7F8F8]"
       />
 
       <div className="h-1 w-full" style={{ backgroundColor: accentColor }} />
@@ -400,25 +402,25 @@ export function ArchitectureMapModal({
         label: formatEdgeLabel(edge),
         markerEnd: {
           type: MarkerType.ArrowClosed,
-          color: isSelected ? '#F7F8F8' : accent,
+          color: isSelected ? (resolvedTheme === 'light' ? '#0F172A' : '#F7F8F8') : accent,
           width: 18,
           height: 18,
         },
         style: {
-          stroke: isSelected ? '#F7F8F8' : accent,
+          stroke: isSelected ? (resolvedTheme === 'light' ? '#0F172A' : '#F7F8F8') : accent,
           strokeWidth: isSelected ? 2.75 : isCrossService ? 2.1 : 1.6,
           opacity: selectedEdgeId && !isSelected ? 0.35 : 0.92,
           cursor: 'pointer',
         },
         labelStyle: {
-          fill: isSelected ? '#0B0C0F' : '#E3E4E8',
+          fill: isSelected ? '#FFFFFF' : resolvedTheme === 'light' ? '#0F172A' : '#E3E4E8',
           fontSize: 11,
           fontWeight: 600,
           fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
         },
         labelBgStyle: {
-          fill: isSelected ? '#2DD4BF' : '#14161B',
-          stroke: isSelected ? '#5EEAD4' : accent,
+          fill: isSelected ? '#0F766E' : resolvedTheme === 'light' ? '#FFFFFF' : '#14161B',
+          stroke: isSelected ? '#2DD4BF' : accent,
           strokeWidth: 1,
           fillOpacity: 0.96,
         },
@@ -426,7 +428,7 @@ export function ArchitectureMapModal({
         labelBgBorderRadius: 6,
       };
     });
-  }, [data, selectedEdgeId]);
+  }, [data, selectedEdgeId, resolvedTheme]);
 
   const selectedEdge = useMemo(
     () => data?.edges.find((e) => e.id === selectedEdgeId) ?? null,
@@ -598,14 +600,22 @@ export function ArchitectureMapModal({
                   />
                   <Controls
                     showInteractive={false}
-                    className="!bg-[#141519] !border-white/[0.1] !shadow-lg [&>button]:!bg-[#141519] [&>button]:!border-white/[0.08] [&>button]:!text-[#B4B8C2] [&>button:hover]:!bg-white/[0.06]"
+                    className={
+                      resolvedTheme === 'light'
+                        ? '!bg-white !border-slate-200 !shadow-md [&>button]:!bg-white [&>button]:!border-slate-200 [&>button]:!text-slate-700 [&>button:hover]:!bg-slate-100'
+                        : '!bg-[#141519] !border-white/[0.1] !shadow-lg [&>button]:!bg-[#141519] [&>button]:!border-white/[0.08] [&>button]:!text-[#B4B8C2] [&>button:hover]:!bg-white/[0.06]'
+                    }
                   />
                   <MiniMap
                     pannable
                     zoomable
                     nodeColor={() => (resolvedTheme === 'light' ? '#CBD5E1' : '#2A2D36')}
                     maskColor={resolvedTheme === 'light' ? 'rgba(244,245,247,0.75)' : 'rgba(8,9,11,0.75)'}
-                    className="!bg-[#111216] !border !border-white/[0.08] !rounded-lg"
+                    className={
+                      resolvedTheme === 'light'
+                        ? '!bg-white !border !border-slate-200 !rounded-lg'
+                        : '!bg-[#111216] !border !border-white/[0.08] !rounded-lg'
+                    }
                   />
                 </ReactFlow>
               </ReactFlowProvider>

@@ -206,8 +206,9 @@ export async function exportCanvasImage(
 
   const viewport = getViewportForBounds(bounds, imageWidth, imageHeight, 0.25, 1.25, 0.12);
 
+  const isLight = typeof document !== 'undefined' && document.documentElement.dataset.theme === 'light';
   const options = {
-    backgroundColor: '#08090A',
+    backgroundColor: isLight ? '#F4F5F7' : '#08090A',
     width: imageWidth,
     height: imageHeight,
     pixelRatio: format === 'png' ? 2 : 1,
