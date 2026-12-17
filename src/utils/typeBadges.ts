@@ -104,6 +104,12 @@ export function getEntryPointTag(
       return { label: 'KFK', color: '#46A758' };
     case 'RABBIT':
       return { label: 'AMQP', color: '#D08770' };
+    case 'SQS':
+      return { label: 'SQS', color: '#F59E0B' };
+    case 'GRAPHQL':
+      return { label: 'GQL', color: '#E10098' };
+    case 'GRPC':
+      return { label: 'gRPC', color: '#06B6D4' };
     case 'MAIN':
       return { label: 'MAIN', color: '#5E6AD2' };
     case 'TEST':
@@ -120,7 +126,7 @@ export function getEffectBadgeClasses(badge: string): string {
   if (badge === '@Async' || badge.includes('EventListener') || badge === '@ModuleListener') {
     return 'border-[#9D7CD8]/35 bg-[#9D7CD8]/10 text-[#C4AEF2]';
   }
-  if (badge.startsWith('@Query') || badge === '@Modifying') {
+  if (badge === '@Query' || badge.startsWith('@Query(') || badge === '@Modifying') {
     return 'border-[#38BDF8]/35 bg-[#38BDF8]/10 text-[#7DD3FC]';
   }
   if (badge.startsWith('@FeignClient') || badge === '@HttpExchange' || badge.startsWith('HTTP:')) {
@@ -131,6 +137,20 @@ export function getEffectBadgeClasses(badge: string): string {
   }
   if (badge === '@Mapper') {
     return 'border-[#2DD4BF]/35 bg-[#2DD4BF]/12 text-[#5EEAD4]';
+  }
+  if (badge === '@SqsListener') {
+    return 'border-[#F59E0B]/35 bg-[#F59E0B]/12 text-[#FBBF24]';
+  }
+  if (
+    badge === '@QueryMapping' ||
+    badge === '@MutationMapping' ||
+    badge === '@SchemaMapping' ||
+    badge === '@SubscriptionMapping'
+  ) {
+    return 'border-[#E10098]/35 bg-[#E10098]/12 text-[#F472B6]';
+  }
+  if (badge === '@gRPC') {
+    return 'border-[#06B6D4]/35 bg-[#06B6D4]/12 text-[#22D3EE]';
   }
   if (
     badge.startsWith('@PreAuthorize') ||
