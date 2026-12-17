@@ -99,6 +99,31 @@ export interface InitConfigResponse {
   content: string;
 }
 
+export interface ForbidCallRule {
+  from: string;
+  to: string;
+  message?: string | null;
+}
+
+export interface ForbidModuleDependencyRule {
+  from: string;
+  to: string;
+  message?: string | null;
+}
+
+export interface RequireAnnotationRule {
+  package: string;
+  annotation: string;
+  onPublicMethods: boolean;
+  message?: string | null;
+}
+
+export interface ArchitectureRulesConfig {
+  forbidCall: ForbidCallRule[];
+  forbidModuleDependency: ForbidModuleDependencyRule[];
+  requireAnnotation: RequireAnnotationRule[];
+}
+
 export interface ProjectConfigDto {
   configFileFound: boolean;
   configPath: string | null;
@@ -112,6 +137,7 @@ export interface ProjectConfigDto {
   includeTests: boolean;
   decompileBinaryJars: boolean;
   warnings: string[];
+  architectureRules?: ArchitectureRulesConfig;
 }
 
 export interface SaveProjectConfigResponse {

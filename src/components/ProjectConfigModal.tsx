@@ -1,7 +1,11 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileCode2, Loader2, Save, Settings2, X } from 'lucide-react';
 import { getProjectConfig, saveProjectConfig } from '../api/client';
-import type { ProjectConfigDto, ProjectLoadResponse } from '../types/api';
+import type {
+  ArchitectureRulesConfig,
+  ProjectConfigDto,
+  ProjectLoadResponse,
+} from '../types/api';
 
 interface ProjectConfigModalProps {
   isOpen: boolean;
@@ -63,6 +67,7 @@ export function ProjectConfigModal({
   const [dependencyPackagesText, setDependencyPackagesText] = useState('');
   const [customAnnotationsText, setCustomAnnotationsText] = useState('');
   const [publicRoutesText, setPublicRoutesText] = useState('');
+  const [architectureRulesText, setArchitectureRulesText] = useState('');
   const [includeTests, setIncludeTests] = useState(false);
   const [decompileBinaryJars, setDecompileBinaryJars] = useState(true);
 
@@ -84,6 +89,14 @@ export function ProjectConfigModal({
         setDependencyPackagesText(cfg.dependencyPackages.join('\n'));
         setCustomAnnotationsText(formatAnnotationsMap(cfg.customHttpAnnotations));
         setPublicRoutesText(cfg.publicRoutes.join('\n'));
+        const rules = cfg.architectureRules;
+        const hasAnyRules = Boolean(
+          rules &&
+            (rules.forbidCall.length > 0 ||
+              rules.forbidModuleDependency.length > 0 ||
+              rules.requireAnnotation.length > 0),
+        );
+        setArchitectureRulesText(hasAnyRules ? JSON.stringify(rules, null, 2) : '');
         setIncludeTests(cfg.includeTests);
         setDecompileBinaryJars(cfg.decompileBinaryJars);
       })
@@ -119,8 +132,42 @@ export function ProjectConfigModal({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setIsSaving(true);
     setError(null);
+
+    let parsedRules: ArchitectureRulesConfig | undefined;
+    const rawRules = architectureRulesText.trim();
+    if (rawRules) {
+      try {
+        const parsed = JSON.parse(rawRules) as Partial<ArchitectureRulesConfig>;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('architectureRules deve ser um objeto JSON válido.');
+        }
+        parsedRules = {
+          forbidCall: Array.isArray(parsed.forbidCall) ? parsed.forbidCall : [],
+          forbidModuleDependency: Array.isArray(parsed.forbidModuleDependency)
+            ? parsed.forbidModuleDependency
+            : [],
+          requireAnnotation: Array.isArray(parsed.requireAnnotation)
+            ? parsed.requireAnnotation
+            : [],
+        };
+      } catch (parseErr) {
+        setError(
+          `JSON inválido em Regras Arquiteturais: ${
+            parseErr instanceof Error ? parseErr.message : 'erro de sintaxe'
+          }`,
+        );
+        return;
+      }
+    } else {
+      parsedRules = {
+        forbidCall: [],
+        forbidModuleDependency: [],
+        requireAnnotation: [],
+      };
+    }
+
+    setIsSaving(true);
     try {
       const response = await saveProjectConfig({
         additionalProjectPaths: splitLines(additionalPathsText),
@@ -132,6 +179,7 @@ export function ProjectConfigModal({
         publicRoutes: splitLinesOrComma(publicRoutesText),
         includeTests,
         decompileBinaryJars,
+        architectureRules: parsedRules,
       });
       await onConfigSaved(response.reloadedProject);
       onClose();
@@ -308,6 +356,25 @@ export function ProjectConfigModal({
                       value={customAnnotationsText}
                       onChange={(e) => setCustomAnnotationsText(e.target.value)}
                       placeholder="InternalGet=GET&#10;BaseApiController=CONTROLLER"
+                      className="w-full rounded-md border border-white/[0.09] bg-[#0C0D0F] px-3 py-2 font-mono text-[11.5px] text-[#F7F8F8] placeholder:text-[#52555E] focus:border-[#5E6AD2] focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="md:col-span-2">
+                    <label className="block font-medium text-[#E3E4E8] mb-1">
+                      Regras arquiteturais declarativas (<code className="font-mono">architectureRules</code> JSON)
+                    </label>
+                    <p className="text-[11px] text-[#8A8F98] mb-1.5">
+                      Suporta <code className="font-mono">forbidCall</code>,{' '}
+                      <code className="font-mono">forbidModuleDependency</code> e{' '}
+                      <code className="font-mono">requireAnnotation</code> (validado no Diagnóstico e no CLI{' '}
+                      <code className="font-mono">--check</code>).
+                    </p>
+                    <textarea
+                      rows={5}
+                      value={architectureRulesText}
+                      onChange={(e) => setArchitectureRulesText(e.target.value)}
+                      placeholder={'{\n  "forbidCall": [{ "from": "..controller..", "to": "..repository..", "message": "Controllers devem chamar Services" }],\n  "forbidModuleDependency": [{ "from": "billing", "to": "shipping" }],\n  "requireAnnotation": [{ "package": "..service..", "annotation": "Service", "onPublicMethods": false }]\n}'}
                       className="w-full rounded-md border border-white/[0.09] bg-[#0C0D0F] px-3 py-2 font-mono text-[11.5px] text-[#F7F8F8] placeholder:text-[#52555E] focus:border-[#5E6AD2] focus:outline-none"
                     />
                   </div>

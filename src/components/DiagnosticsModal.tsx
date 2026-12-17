@@ -41,6 +41,7 @@ const KNOWN_CODES: Array<{ code: string; label: string }> = [
   { code: 'SENSITIVE_DATA_IN_LOG', label: 'Dado sensível / PII em log' },
   { code: 'SECURITY_CONTEXT_LOST_IN_ASYNC', label: 'SecurityContext perdido em Async' },
   { code: 'ENDPOINT_WITHOUT_AUTH', label: 'Endpoint sem anotação de Auth' },
+  { code: 'CUSTOM_ARCH_RULE', label: 'Regra Arquitetural Customizada' },
 ];
 
 const SECURITY_CODES = new Set([
