@@ -153,6 +153,15 @@ export function getEffectBadgeClasses(badge: string): string {
     return 'border-[#06B6D4]/35 bg-[#06B6D4]/12 text-[#22D3EE]';
   }
   if (
+    badge === 'TypeScript' ||
+    badge === 'TSX' ||
+    badge === 'NestJS' ||
+    badge === 'Express' ||
+    badge === 'Fastify'
+  ) {
+    return 'border-[#3178C6]/40 bg-[#3178C6]/15 text-[#60A5FA]';
+  }
+  if (
     badge.startsWith('@PreAuthorize') ||
     badge.startsWith('@PostAuthorize') ||
     badge === '@Secured' ||

@@ -6,7 +6,7 @@ import githubLightDefault from '@shikijs/themes/github-light-default';
 const DARK_THEME_NAME = 'github-dark-default';
 const LIGHT_THEME_NAME = 'github-light-default';
 
-export type SupportedSourceLang = 'java' | 'kotlin';
+export type SupportedSourceLang = 'java' | 'kotlin' | 'typescript' | 'tsx';
 export type ShikiThemeMode = 'dark' | 'light';
 
 let highlighterPromise: Promise<HighlighterCore> | null = null;
@@ -34,6 +34,12 @@ async function ensureLanguageLoaded(
   if (lang === 'kotlin') {
     const mod = await import('@shikijs/langs/kotlin');
     await highlighter.loadLanguage(mod.default);
+  } else if (lang === 'tsx') {
+    const mod = await import('@shikijs/langs/tsx');
+    await highlighter.loadLanguage(mod.default);
+  } else if (lang === 'typescript') {
+    const mod = await import('@shikijs/langs/typescript');
+    await highlighter.loadLanguage(mod.default);
   } else {
     const mod = await import('@shikijs/langs/java');
     await highlighter.loadLanguage(mod.default);
@@ -42,8 +48,21 @@ async function ensureLanguageLoaded(
 }
 
 export function detectSourceLanguage(filePath?: string | null): SupportedSourceLang {
-  if (filePath && filePath.toLowerCase().endsWith('.kt')) {
+  const lower = filePath ? filePath.toLowerCase() : '';
+  if (lower.endsWith('.kt')) {
     return 'kotlin';
+  }
+  if (lower.endsWith('.tsx') || lower.endsWith('.jsx')) {
+    return 'tsx';
+  }
+  if (
+    lower.endsWith('.ts') ||
+    lower.endsWith('.mts') ||
+    lower.endsWith('.cts') ||
+    lower.endsWith('.js') ||
+    lower.endsWith('.mjs')
+  ) {
+    return 'typescript';
   }
   return 'java';
 }
