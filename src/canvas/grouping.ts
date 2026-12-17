@@ -33,7 +33,7 @@ function extractModuleName(node: MethodFlowNode, commonPackagePrefix: string): s
   return parts.length >= 3 ? parts[2] : parts[parts.length - 1];
 }
 
-function findCommonPackagePrefix(nodes: MethodFlowNode[]): string {
+export function findCommonPackagePrefix(nodes: MethodFlowNode[]): string {
   const pkgs = nodes
     .map((n) => n.data.method.packageName)
     .filter((p) => Boolean(p))
@@ -63,22 +63,37 @@ function findCommonPackagePrefix(nodes: MethodFlowNode[]): string {
   return '';
 }
 
+export function extractGroupKey(
+  node: MethodFlowNode,
+  groupBy: GroupByMode,
+  commonPrefix: string,
+): string {
+  return groupBy === 'module'
+    ? extractModuleName(node, commonPrefix)
+    : node.data.method.packageName || '(default)';
+}
+
+export interface BuildGroupBackdropOptions {
+  collapsedGroupIds?: Set<string>;
+  onToggleCollapse?: (groupId: string) => void;
+  spotlightGroupIds?: Set<string> | null;
+}
+
 export function buildGroupBackdropNodes(
   methodNodes: MethodFlowNode[],
   groupBy: GroupByMode,
+  options: BuildGroupBackdropOptions = {},
 ): GroupFlowNode[] {
   if (groupBy === 'none' || methodNodes.length === 0) {
     return [];
   }
 
+  const { collapsedGroupIds, onToggleCollapse, spotlightGroupIds } = options;
   const commonPrefix = groupBy === 'module' ? findCommonPackagePrefix(methodNodes) : '';
   const groups = new Map<string, MethodFlowNode[]>();
 
   for (const node of methodNodes) {
-    const key =
-      groupBy === 'module'
-        ? extractModuleName(node, commonPrefix)
-        : node.data.method.packageName || '(default)';
+    const key = extractGroupKey(node, groupBy, commonPrefix);
     const list = groups.get(key);
     if (list) {
       list.push(node);
@@ -90,6 +105,8 @@ export function buildGroupBackdropNodes(
   const PAD_X = 28;
   const PAD_TOP = 46;
   const PAD_BOTTOM = 26;
+  const COLLAPSED_WIDTH = 284;
+  const COLLAPSED_HEIGHT = 82;
 
   const result: GroupFlowNode[] = [];
   let idx = 0;
@@ -110,22 +127,28 @@ export function buildGroupBackdropNodes(
       maxY = Math.max(maxY, member.position.y + h);
     }
 
-    const width = Math.round(maxX - minX + PAD_X * 2);
-    const height = Math.round(maxY - minY + PAD_TOP + PAD_BOTTOM);
+    const groupId = `__group__::${groupBy}::${label}`;
+    const isCollapsed = Boolean(collapsedGroupIds?.has(groupId));
+    const isDimmed = Boolean(spotlightGroupIds && !spotlightGroupIds.has(groupId));
+
+    const width = isCollapsed ? COLLAPSED_WIDTH : Math.round(maxX - minX + PAD_X * 2);
+    const height = isCollapsed ? COLLAPSED_HEIGHT : Math.round(maxY - minY + PAD_TOP + PAD_BOTTOM);
+    const posX = isCollapsed ? Math.round(minX) : Math.round(minX - PAD_X);
+    const posY = isCollapsed ? Math.round(minY) : Math.round(minY - PAD_TOP);
 
     result.push({
-      id: `__group__::${groupBy}::${label}`,
+      id: groupId,
       type: 'groupBackdrop',
-      position: { x: Math.round(minX - PAD_X), y: Math.round(minY - PAD_TOP) },
+      position: { x: posX, y: posY },
       draggable: false,
-      selectable: false,
+      selectable: isCollapsed,
       connectable: false,
-      focusable: false,
-      zIndex: -10,
+      focusable: isCollapsed,
+      zIndex: isCollapsed ? 5 : -10,
       style: {
         width,
         height,
-        pointerEvents: 'none',
+        pointerEvents: isCollapsed ? 'auto' : 'none',
       },
       data: {
         label,
@@ -134,6 +157,10 @@ export function buildGroupBackdropNodes(
         width,
         height,
         accentColor: GROUP_ACCENTS[idx % GROUP_ACCENTS.length],
+        isCollapsed,
+        hiddenCount: isCollapsed ? members.length : 0,
+        isDimmed,
+        onToggleCollapse,
       },
     });
     idx++;

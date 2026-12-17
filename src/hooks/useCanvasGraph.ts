@@ -14,8 +14,12 @@ import {
   locateMethod,
   traceMethodDataFlow,
 } from '../api/client';
+import {
+  type CanvasNoiseFilters,
+  DEFAULT_CANVAS_NOISE_FILTERS,
+  projectCanvasGraph,
+} from '../canvas/canvasFilters';
 import { buildEdge, decorateEdgesForHover, findCallerCallMatches } from '../canvas/edges';
-import { buildGroupBackdropNodes } from '../canvas/grouping';
 import {
   autoLayoutGraph,
   collectConnectedChainIds,
@@ -85,6 +89,10 @@ export function useCanvasGraph({
   const [nodes, setNodes] = useState<MethodFlowNode[]>([]);
   const [noteNodes, setNoteNodes] = useState<NoteFlowNode[]>([]);
   const [groupBy, setGroupBy] = useState<GroupByMode>('none');
+  const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<string>>(() => new Set());
+  const [noiseFilters, setNoiseFilters] = useState<CanvasNoiseFilters>(
+    () => DEFAULT_CANVAS_NOISE_FILTERS,
+  );
   const [edges, setEdges] = useState<MethodFlowEdge[]>([]);
   const [focusNodeId, setFocusNodeId] = useState<string | null>(null);
   const [highlightedNodeId, setHighlightedNodeId] = useState<string | null>(null);
@@ -285,8 +293,48 @@ export function useCanvasGraph({
 
   const handleCycleGroupBy = useCallback(() => {
     pushHistory();
+    setCollapsedGroupIds(new Set());
     setGroupBy((prev) => (prev === 'none' ? 'module' : prev === 'module' ? 'package' : 'none'));
   }, [pushHistory]);
+
+  const handleSetGroupBy = useCallback(
+    (nextMode: GroupByMode) => {
+      if (nextMode === groupByRef.current) {
+        return;
+      }
+      pushHistory();
+      setCollapsedGroupIds(new Set());
+      setGroupBy(nextMode);
+    },
+    [pushHistory],
+  );
+
+  const handleToggleGroupCollapse = useCallback((groupId: string) => {
+    setCollapsedGroupIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) {
+        next.delete(groupId);
+      } else {
+        next.add(groupId);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleExpandAllGroups = useCallback(() => {
+    setCollapsedGroupIds(new Set());
+  }, []);
+
+  const handleToggleNoiseFilter = useCallback((key: keyof CanvasNoiseFilters) => {
+    setNoiseFilters((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  }, []);
+
+  const handleResetNoiseFilters = useCallback(() => {
+    setNoiseFilters(DEFAULT_CANVAS_NOISE_FILTERS);
+  }, []);
 
   const onNodesChange: OnNodesChange<CanvasFlowNode> = useCallback((changes) => {
     const methodIds = new Set(nodesRef.current.map((n) => n.id));
@@ -1532,6 +1580,8 @@ export function useCanvasGraph({
     setNoteNodes([]);
     setEdges([]);
     setCollapsedNodeIds(new Set());
+    setCollapsedGroupIds(new Set());
+    setNoiseFilters(DEFAULT_CANVAS_NOISE_FILTERS);
     setGroupBy('none');
     setHighlightedNodeId(null);
     setHoveredNodeId(null);
@@ -1754,19 +1804,47 @@ export function useCanvasGraph({
     ],
   );
 
-  const groupBackdropNodes = useMemo(
-    () => buildGroupBackdropNodes(decoratedNodes, groupBy),
-    [decoratedNodes, groupBy],
+  const projectedCanvas = useMemo(
+    () =>
+      projectCanvasGraph({
+        methodNodes: decoratedNodes,
+        edges,
+        groupBy,
+        collapsedGroupIds,
+        noiseFilters,
+        spotlightNodeId,
+        onToggleGroupCollapse: handleToggleGroupCollapse,
+      }),
+    [
+      decoratedNodes,
+      edges,
+      groupBy,
+      collapsedGroupIds,
+      noiseFilters,
+      spotlightNodeId,
+      handleToggleGroupCollapse,
+    ],
   );
 
   const allCanvasNodes = useMemo<CanvasFlowNode[]>(
-    () => [...groupBackdropNodes, ...decoratedNodes, ...noteNodes],
-    [groupBackdropNodes, decoratedNodes, noteNodes],
+    () => [...projectedCanvas.groupNodes, ...projectedCanvas.visibleMethodNodes, ...noteNodes],
+    [projectedCanvas.groupNodes, projectedCanvas.visibleMethodNodes, noteNodes],
   );
 
   const decoratedEdges = useMemo(
-    () => decorateEdgesForHover(edges, hoveredNodeId, hoveredCallLine, spotlightChainIds),
-    [edges, hoveredNodeId, hoveredCallLine, spotlightChainIds],
+    () =>
+      decorateEdgesForHover(
+        projectedCanvas.projectedEdges,
+        hoveredNodeId,
+        hoveredCallLine,
+        projectedCanvas.effectiveSpotlightIds,
+      ),
+    [
+      projectedCanvas.projectedEdges,
+      projectedCanvas.effectiveSpotlightIds,
+      hoveredNodeId,
+      hoveredCallLine,
+    ],
   );
 
   return {
@@ -1775,6 +1853,10 @@ export function useCanvasGraph({
     edges,
     groupBy,
     collapsedNodeIds,
+    collapsedGroupIds,
+    noiseFilters,
+    hiddenByFilterCount: projectedCanvas.hiddenByFilterCount,
+    collapsedMethodCount: projectedCanvas.collapsedMethodCount,
     focusNodeId,
     setFocusNodeId,
     highlightedNodeId,
@@ -1801,6 +1883,11 @@ export function useCanvasGraph({
     handleClearSpotlight,
     handleAddNote,
     handleCycleGroupBy,
+    handleSetGroupBy,
+    handleToggleGroupCollapse,
+    handleExpandAllGroups,
+    handleToggleNoiseFilter,
+    handleResetNoiseFilters,
     handleCloseNode,
     handleOpenRootMethod,
     handleOpenMethodById,

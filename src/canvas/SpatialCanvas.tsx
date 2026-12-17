@@ -10,12 +10,14 @@ import {
   type OnEdgesChange,
   type OnNodesChange,
 } from '@xyflow/react';
-import { Minus, Plus } from 'lucide-react';
+import { Expand, Filter, Layers, Minus, Plus, RotateCcw } from 'lucide-react';
 import { GroupBackdropNode } from '../components/GroupBackdropNode';
 import { MethodNode } from '../components/MethodNode';
 import { NoteNode } from '../components/NoteNode';
+import type { GroupByMode } from '../utils/canvasStorage';
 import { getTypeRoleMeta } from '../utils/typeBadges';
 import { useTheme } from '../utils/ThemeContext';
+import type { CanvasNoiseFilters } from './canvasFilters';
 import type { CanvasFlowNode, MethodFlowEdge } from './types';
 
 const nodeTypes = {
@@ -65,6 +67,14 @@ interface SpatialCanvasProps {
   edges: MethodFlowEdge[];
   focusNodeId: string | null;
   fitViewNonce: number;
+  groupBy: GroupByMode;
+  noiseFilters: CanvasNoiseFilters;
+  hiddenByFilterCount: number;
+  collapsedMethodCount: number;
+  onSetGroupBy: (mode: GroupByMode) => void;
+  onToggleNoiseFilter: (key: keyof CanvasNoiseFilters) => void;
+  onResetNoiseFilters: () => void;
+  onExpandAllGroups: () => void;
   onFocusHandled: () => void;
   onNodesChange: OnNodesChange<CanvasFlowNode>;
   onEdgesChange: OnEdgesChange<MethodFlowEdge>;
@@ -75,6 +85,14 @@ export function SpatialCanvas({
   edges,
   focusNodeId,
   fitViewNonce,
+  groupBy,
+  noiseFilters,
+  hiddenByFilterCount,
+  collapsedMethodCount,
+  onSetGroupBy,
+  onToggleNoiseFilter,
+  onResetNoiseFilters,
+  onExpandAllGroups,
   onFocusHandled,
   onNodesChange,
   onEdgesChange,
@@ -139,6 +157,86 @@ export function SpatialCanvas({
         />
 
         <LinearZoomControls />
+
+        <Panel position="top-right" className="!m-3">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-white/[0.08] bg-[#121316]/95 px-2 py-1 shadow-[0_8px_24px_rgba(0,0,0,0.45)] backdrop-blur-sm select-none">
+            <div className="inline-flex items-center gap-0.5 pr-1.5 border-r border-white/[0.08]">
+              <Layers className="h-3 w-3 text-[#6E727B] mr-1" />
+              {(
+                [
+                  { id: 'none', label: 'Livre' },
+                  { id: 'module', label: 'Módulo' },
+                  { id: 'package', label: 'Pacote' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => onSetGroupBy(opt.id)}
+                  className={`h-5 rounded px-1.5 text-[10.5px] font-medium transition cursor-pointer ${
+                    groupBy === opt.id
+                      ? 'bg-[#5E6AD2]/25 text-[#A8AEF9] border border-[#5E6AD2]/40'
+                      : 'text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] border border-transparent'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="inline-flex items-center gap-1">
+              <Filter className="h-3 w-3 text-[#6E727B] mr-0.5" />
+              {(
+                [
+                  { key: 'hideExternalLibs', label: 'Ocultar Libs' },
+                  { key: 'hideDtosAndMappers', label: 'DTO/Mapper' },
+                  { key: 'hideTrivialGetters', label: 'Getters' },
+                ] as const
+              ).map((item) => {
+                const active = noiseFilters[item.key];
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => onToggleNoiseFilter(item.key)}
+                    title={active ? `Mostrar ${item.label}` : `Ocultar ${item.label}`}
+                    className={`h-5 rounded px-1.5 text-[10.5px] font-medium transition cursor-pointer ${
+                      active
+                        ? 'bg-[#E5A93B]/20 text-[#EBC275] border border-[#E5A93B]/40'
+                        : 'text-[#8A8F98] hover:text-[#F7F8F8] hover:bg-white/[0.05] border border-transparent'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
+
+              {hiddenByFilterCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onResetNoiseFilters}
+                  title="Limpar filtros de ruído"
+                  className="h-5 inline-flex items-center gap-1 rounded border border-white/[0.1] bg-white/[0.04] px-1.5 text-[10px] text-[#B4B8C2] hover:bg-white/[0.08] cursor-pointer"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" />
+                  {hiddenByFilterCount}
+                </button>
+              )}
+
+              {collapsedMethodCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onExpandAllGroups}
+                  title="Expandir todos os grupos recolhidos"
+                  className="h-5 inline-flex items-center gap-1 rounded border border-[#5E6AD2]/35 bg-[#5E6AD2]/15 px-1.5 text-[10px] text-[#A8AEF9] hover:bg-[#5E6AD2]/25 cursor-pointer"
+                >
+                  <Expand className="h-2.5 w-2.5" />
+                  Expandir ({collapsedMethodCount})
+                </button>
+              )}
+            </div>
+          </div>
+        </Panel>
 
         <MiniMap<CanvasFlowNode>
           pannable

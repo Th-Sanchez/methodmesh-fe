@@ -103,6 +103,15 @@ html[data-theme="light"] .react-flow__edge-text[fill="#FDBA74"] {
   fill: #c2410c !important;
 }
 
+html[data-theme="light"] .react-flow__edge-textbg[fill="#14161A"] {
+  fill: #f1f5f9 !important;
+  stroke: rgba(100, 116, 139, 0.35) !important;
+}
+
+html[data-theme="light"] .react-flow__edge-text[fill="#8A8F98"] {
+  fill: #475569 !important;
+}
+
 html[data-theme="light"] .react-flow__edge-path[stroke="#3A3D45"] {
   stroke: #94a3b8 !important;
 }

@@ -108,6 +108,10 @@ export interface GroupNodeData extends Record<string, unknown> {
   width: number;
   height: number;
   accentColor: string;
+  isCollapsed?: boolean;
+  hiddenCount?: number;
+  isDimmed?: boolean;
+  onToggleCollapse?: (groupId: string) => void;
 }
 
 export type GroupFlowNode = Node<GroupNodeData, 'groupBackdrop'>;

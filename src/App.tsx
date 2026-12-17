@@ -626,6 +626,14 @@ export function App() {
                 edges={canvas.decoratedEdges}
                 focusNodeId={canvas.focusNodeId}
                 fitViewNonce={canvas.fitViewNonce}
+                groupBy={canvas.groupBy}
+                noiseFilters={canvas.noiseFilters}
+                hiddenByFilterCount={canvas.hiddenByFilterCount}
+                collapsedMethodCount={canvas.collapsedMethodCount}
+                onSetGroupBy={canvas.handleSetGroupBy}
+                onToggleNoiseFilter={canvas.handleToggleNoiseFilter}
+                onResetNoiseFilters={canvas.handleResetNoiseFilters}
+                onExpandAllGroups={canvas.handleExpandAllGroups}
                 onFocusHandled={() => canvas.setFocusNodeId(null)}
                 onNodesChange={canvas.onNodesChange}
                 onEdgesChange={canvas.onEdgesChange}
