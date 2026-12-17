@@ -129,9 +129,10 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
   const classFields = method.classFields ?? [];
   const referencedTypes = method.referencedTypes ?? [];
   const hasClassContext = classFields.length > 0 || referencedTypes.length > 0;
+  const showInlineDiff = diffInfo ? diffInfo.showInlineDiff !== false : false;
   const addedDiffLineSet = useMemo(
-    () => new Set(diffInfo?.addedRelativeLines ?? []),
-    [diffInfo],
+    () => (showInlineDiff ? new Set(diffInfo?.addedRelativeLines ?? []) : new Set<number>()),
+    [diffInfo, showInlineDiff],
   );
 
   useEffect(() => {
@@ -225,7 +226,9 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
             : diffInfo
               ? diffInfo.changeKind === 'ADDED'
                 ? 'border-[#46A758]/55 shadow-[0_14px_36px_rgba(0,0,0,0.62)]'
-                : 'border-[#E5A93B]/55 shadow-[0_14px_36px_rgba(0,0,0,0.62)]'
+                : diffInfo.changeKind === 'REMOVED'
+                  ? 'border-dashed border-[#E5484D]/70 opacity-80 shadow-[0_14px_36px_rgba(0,0,0,0.62)]'
+                  : 'border-[#E5A93B]/55 shadow-[0_14px_36px_rgba(0,0,0,0.62)]'
               : selected
                 ? 'border-white/[0.18] shadow-[0_16px_44px_rgba(0,0,0,0.7)]'
                 : 'border-white/[0.08] hover:border-white/[0.14] shadow-[0_14px_36px_rgba(0,0,0,0.58)]';
@@ -337,7 +340,7 @@ function MethodNodeComponent({ id, data, selected }: NodeProps<MethodFlowNode>) 
           allSourceHandleLineSet={allSourceHandleLineSet}
           expandedSet={expandedSet}
           addedDiffLineSet={addedDiffLineSet}
-          deletedDiffHunks={diffInfo?.deletedHunks ?? []}
+          deletedDiffHunks={showInlineDiff ? (diffInfo?.deletedHunks ?? []) : []}
           loadingCallId={loadingCallId}
           traceInfo={traceInfo}
           dataFlowInfo={dataFlowInfo}

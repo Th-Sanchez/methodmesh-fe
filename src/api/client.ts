@@ -6,6 +6,7 @@ import type {
   ArchitectureMapResponse,
   DatabaseImpactResponse,
   DataFlowResponse,
+  FlowTimeMachineResponse,
   GitDiffResponse,
   GitRefsResponse,
   HealthResponse,
@@ -325,6 +326,24 @@ export async function getGitDiff(baseRef?: string): Promise<GitDiffResponse> {
   }
   const qs = searchParams.toString();
   return requestJson<GitDiffResponse>(`/api/project/git/diff${qs ? `?${qs}` : ''}`);
+}
+
+export async function compareFlowTimeMachine(
+  rootMethodId: string,
+  baseRef: string,
+  targetRef = 'WORKTREE',
+  maxDepth = 4,
+): Promise<FlowTimeMachineResponse> {
+  if (demoModeEnabled) {
+    throw new Error('Flow Time Machine requer projeto Git local conectado ao methodmesh-api.');
+  }
+  const searchParams = new URLSearchParams({
+    rootMethodId,
+    base: baseRef.trim(),
+    target: targetRef.trim() || 'WORKTREE',
+    maxDepth: String(maxDepth),
+  });
+  return requestJson<FlowTimeMachineResponse>(`/api/project/git/flow-diff?${searchParams.toString()}`);
 }
 
 export async function listRepoFlows(): Promise<RepoFlowSummaryDto[]> {

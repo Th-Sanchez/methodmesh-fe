@@ -16,11 +16,12 @@ export interface NodeTraceInfo {
 }
 
 export interface NodeDiffInfo {
-  changeKind: 'ADDED' | 'MODIFIED';
+  changeKind: 'ADDED' | 'MODIFIED' | 'REMOVED';
   addedLineCount: number;
   deletedLineCount: number;
   addedRelativeLines: number[];
   deletedHunks: DeletedDiffHunkDto[];
+  showInlineDiff?: boolean;
 }
 
 export interface NodeDataFlowInfo {
@@ -125,6 +126,7 @@ export interface CallEdgeData extends Record<string, unknown> {
   isAsyncEvent?: boolean;
   isCrossService?: boolean;
   isAsyncBoundary?: boolean;
+  diffStatus?: 'ADDED' | 'REMOVED' | 'UNCHANGED';
 }
 
 export type MethodFlowEdge = Edge<CallEdgeData>;

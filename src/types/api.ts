@@ -453,6 +453,44 @@ export interface GitDiffResponse {
   edges: ExpandedEdgeDto[];
 }
 
+export type FlowCompareNodeStatus = 'ADDED' | 'REMOVED' | 'MODIFIED' | 'UNCHANGED';
+export type FlowCompareEdgeStatus = 'ADDED' | 'REMOVED' | 'UNCHANGED';
+
+export interface FlowCompareNodeDto {
+  methodId: string;
+  status: FlowCompareNodeStatus;
+  method: MethodDetailResponse;
+  addedLineCount: number;
+  deletedLineCount: number;
+  addedRelativeLines: number[];
+  deletedHunks: DeletedDiffHunkDto[];
+}
+
+export interface FlowCompareEdgeDto {
+  sourceMethodId: string;
+  relativeLine: number;
+  targetMethodId: string;
+  status: FlowCompareEdgeStatus;
+  isAsyncEvent: boolean;
+  isCrossService: boolean;
+  isAsyncBoundary: boolean;
+}
+
+export interface FlowTimeMachineResponse {
+  rootMethodId: string;
+  baseRef: string;
+  targetRef: string;
+  maxDepth: number;
+  addedNodeCount: number;
+  removedNodeCount: number;
+  modifiedNodeCount: number;
+  unchangedNodeCount: number;
+  addedEdgeCount: number;
+  removedEdgeCount: number;
+  nodes: FlowCompareNodeDto[];
+  edges: FlowCompareEdgeDto[];
+}
+
 export interface MethodTelemetryDto {
   methodId: string;
   totalDurationMs: number;

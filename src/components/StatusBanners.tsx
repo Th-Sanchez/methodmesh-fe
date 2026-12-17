@@ -22,6 +22,12 @@ export interface ActiveDiffSummary {
   currentBranch: string | null;
   changedMethodCount: number;
   changedFileCount: number;
+  mode?: 'pr-diff' | 'time-machine';
+  targetRef?: string;
+  addedNodeCount?: number;
+  removedNodeCount?: number;
+  modifiedNodeCount?: number;
+  showInlineDiff?: boolean;
 }
 
 export interface ActiveDataFlowSummary {
@@ -68,6 +74,7 @@ interface StatusBannersProps {
   onDismissNotice: () => void;
   onClearTraceHighlight: () => void;
   onClearGitDiff: () => void;
+  onToggleInlineDiff?: () => void;
   onClearDataFlow: () => void;
   onClearImpact: () => void;
   onClearSpotlight: () => void;
@@ -93,6 +100,7 @@ export function StatusBanners({
   onDismissNotice,
   onClearTraceHighlight,
   onClearGitDiff,
+  onToggleInlineDiff,
   onClearDataFlow,
   onClearImpact,
   onClearSpotlight,
@@ -163,26 +171,41 @@ export function StatusBanners({
   }
 
   if (activeDiffSummary) {
+    const isTimeMachine = activeDiffSummary.mode === 'time-machine';
     return (
       <div className="shrink-0 border-b border-[#E5A93B]/25 bg-[#17140E] px-4 py-1.5 text-[12px] text-[#E3E4E8] flex items-center justify-between gap-3 z-20">
         <div className="flex items-center gap-2 min-w-0">
           <GitCompare className="h-3.5 w-3.5 shrink-0 text-[#E5A93B]" />
           <span className="font-mono text-[11.5px] text-[#EBC275] truncate">
-            PR / Diff vs {activeDiffSummary.baseRef}
-            {activeDiffSummary.currentBranch ? ` (${activeDiffSummary.currentBranch})` : ''}
+            {isTimeMachine
+              ? `Time Machine: ${activeDiffSummary.baseRef} → ${activeDiffSummary.targetRef ?? 'WORKTREE'}`
+              : `PR / Diff vs ${activeDiffSummary.baseRef}${activeDiffSummary.currentBranch ? ` (${activeDiffSummary.currentBranch})` : ''}`}
           </span>
           <span className="text-[#5C6066]">·</span>
           <span className="font-mono text-[11px] text-[#8A8F98] shrink-0 tabular-nums">
-            {activeDiffSummary.changedMethodCount} métodos em {activeDiffSummary.changedFileCount} arquivos
+            {isTimeMachine
+              ? `+${activeDiffSummary.addedNodeCount ?? 0} novos · -${activeDiffSummary.removedNodeCount ?? 0} removidos · ~${activeDiffSummary.modifiedNodeCount ?? 0} mod.`
+              : `${activeDiffSummary.changedMethodCount} métodos em ${activeDiffSummary.changedFileCount} arquivos`}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={onClearGitDiff}
-          className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
-        >
-          Limpar diff
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          {onToggleInlineDiff && (
+            <button
+              type="button"
+              onClick={onToggleInlineDiff}
+              className="rounded border border-[#E5A93B]/35 bg-[#E5A93B]/10 px-2 py-0.5 text-[11px] text-[#EBC275] hover:bg-[#E5A93B]/20 transition cursor-pointer"
+            >
+              {activeDiffSummary.showInlineDiff === false ? 'Ver diff inline' : 'Visão estrutural'}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClearGitDiff}
+            className="shrink-0 rounded border border-white/[0.09] bg-white/[0.04] px-2 py-0.5 text-[11px] text-[#B4B8C2] hover:bg-white/[0.08] hover:text-[#F7F8F8] transition cursor-pointer"
+          >
+            Limpar diff
+          </button>
+        </div>
       </div>
     );
   }

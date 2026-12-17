@@ -7,6 +7,7 @@ export interface EdgeBuildOptions {
   isAsyncEvent?: boolean;
   isCrossService?: boolean;
   isAsyncBoundary?: boolean;
+  diffStatus?: 'ADDED' | 'REMOVED' | 'UNCHANGED';
 }
 
 export function buildEdge(
@@ -20,33 +21,49 @@ export function buildEdge(
     isAsyncEvent = false,
     isCrossService = false,
     isAsyncBoundary = false,
+    diffStatus,
   } = options;
   const edgeId = `${sourceMethodId}::line-${relativeLine}::${targetMethodId}`;
+  const isDiffAdded = diffStatus === 'ADDED';
+  const isDiffRemoved = diffStatus === 'REMOVED';
   const defaultColor = isStacktrace
     ? '#A83B40'
-    : isCrossService
-      ? '#2DD4BF'
-      : isAsyncEvent
-        ? '#8867C6'
-        : isAsyncBoundary
-          ? '#FB923C'
-          : '#3A3D45';
+    : isDiffRemoved
+      ? '#E5484D'
+      : isDiffAdded
+        ? '#46A758'
+        : isCrossService
+          ? '#2DD4BF'
+          : isAsyncEvent
+            ? '#8867C6'
+            : isAsyncBoundary
+              ? '#FB923C'
+              : '#3A3D45';
   const markerColor = isStacktrace
     ? '#C9474D'
-    : isCrossService
-      ? '#5EEAD4'
-      : isAsyncEvent
-        ? '#9D7CD8'
-        : isAsyncBoundary
-          ? '#FDBA74'
-          : '#4A4D56';
+    : isDiffRemoved
+      ? '#F2B8B5'
+      : isDiffAdded
+        ? '#7AD08A'
+        : isCrossService
+          ? '#5EEAD4'
+          : isAsyncEvent
+            ? '#9D7CD8'
+            : isAsyncBoundary
+              ? '#FDBA74'
+              : '#4A4D56';
 
-  const hasCustomLabel = isCrossService || (!isStacktrace && !isAsyncEvent && isAsyncBoundary);
-  const edgeLabel = isCrossService
-    ? 'mesh'
-    : !isStacktrace && !isAsyncEvent && isAsyncBoundary
-      ? 'ASYNC'
-      : undefined;
+  const hasCustomLabel =
+    isDiffRemoved || isDiffAdded || isCrossService || (!isStacktrace && !isAsyncEvent && isAsyncBoundary);
+  const edgeLabel = isDiffRemoved
+    ? 'DEL'
+    : isDiffAdded
+      ? 'NEW'
+      : isCrossService
+        ? 'mesh'
+        : !isStacktrace && !isAsyncEvent && isAsyncBoundary
+          ? 'ASYNC'
+          : undefined;
 
   return {
     id: edgeId,
@@ -56,16 +73,24 @@ export function buildEdge(
     targetHandle: 'header',
     type: 'default',
     label: edgeLabel,
-    labelStyle: isCrossService
-      ? { fill: '#5EEAD4', fontSize: 10, fontFamily: 'monospace', fontWeight: 600 }
-      : hasCustomLabel
-        ? { fill: '#FDBA74', fontSize: 9.5, fontFamily: 'monospace', fontWeight: 600 }
-        : undefined,
-    labelBgStyle: isCrossService
-      ? { fill: '#0C1618', fillOpacity: 0.9, stroke: 'rgba(45, 212, 191, 0.35)' }
-      : hasCustomLabel
-        ? { fill: '#231710', fillOpacity: 0.92, stroke: 'rgba(251, 146, 60, 0.4)' }
-        : undefined,
+    labelStyle: isDiffRemoved
+      ? { fill: '#F2B8B5', fontSize: 9.5, fontFamily: 'monospace', fontWeight: 600 }
+      : isDiffAdded
+        ? { fill: '#7AD08A', fontSize: 9.5, fontFamily: 'monospace', fontWeight: 600 }
+        : isCrossService
+          ? { fill: '#5EEAD4', fontSize: 10, fontFamily: 'monospace', fontWeight: 600 }
+          : hasCustomLabel
+            ? { fill: '#FDBA74', fontSize: 9.5, fontFamily: 'monospace', fontWeight: 600 }
+            : undefined,
+    labelBgStyle: isDiffRemoved
+      ? { fill: '#261113', fillOpacity: 0.92, stroke: 'rgba(229, 72, 77, 0.45)' }
+      : isDiffAdded
+        ? { fill: '#0D1F12', fillOpacity: 0.92, stroke: 'rgba(70, 167, 88, 0.45)' }
+        : isCrossService
+          ? { fill: '#0C1618', fillOpacity: 0.9, stroke: 'rgba(45, 212, 191, 0.35)' }
+          : hasCustomLabel
+            ? { fill: '#231710', fillOpacity: 0.92, stroke: 'rgba(251, 146, 60, 0.4)' }
+            : undefined,
     labelBgPadding: hasCustomLabel ? [4, 2] : undefined,
     labelBgBorderRadius: hasCustomLabel ? 3 : undefined,
     markerEnd: {
@@ -76,8 +101,17 @@ export function buildEdge(
     },
     style: {
       stroke: defaultColor,
-      strokeWidth: isStacktrace || isCrossService || isAsyncBoundary ? 1.75 : 1.5,
-      strokeDasharray: isCrossService ? '7 4' : isAsyncEvent ? '5 4' : isAsyncBoundary ? '6 4' : undefined,
+      strokeWidth: isStacktrace || isCrossService || isAsyncBoundary || isDiffAdded || isDiffRemoved ? 1.8 : 1.5,
+      strokeDasharray:
+        isDiffRemoved
+          ? '5 4'
+          : isCrossService
+            ? '7 4'
+            : isAsyncEvent
+              ? '5 4'
+              : isAsyncBoundary
+                ? '6 4'
+                : undefined,
     },
     data: {
       relativeLine,
@@ -85,6 +119,7 @@ export function buildEdge(
       isAsyncEvent,
       isCrossService,
       isAsyncBoundary,
+      diffStatus,
     },
   };
 }

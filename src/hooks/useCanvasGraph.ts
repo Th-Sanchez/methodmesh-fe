@@ -49,6 +49,7 @@ import type {
 import type {
   ArchitectureBridgeDto,
   DatabaseImpactResponse,
+  FlowTimeMachineResponse,
   GitDiffResponse,
   MethodDetailResponse,
   MethodPathsResponse,
@@ -1370,6 +1371,89 @@ export function useCanvasGraph({
     setActiveDiffSummary(null);
   }, []);
 
+  const handleToggleInlineDiff = useCallback(() => {
+    let nextShow = true;
+    setActiveDiffSummary((prev) => {
+      if (!prev) {
+        return prev;
+      }
+      nextShow = prev.showInlineDiff === false;
+      return { ...prev, showInlineDiff: nextShow };
+    });
+    setDiffInfoByNodeId((prev) => {
+      const next: Record<string, NodeDiffInfo> = {};
+      for (const [k, v] of Object.entries(prev)) {
+        next[k] = { ...v, showInlineDiff: nextShow };
+      }
+      return next;
+    });
+  }, []);
+
+  const handleApplyFlowTimeMachine = useCallback(
+    (result: FlowTimeMachineResponse, showInlineDiff = true) => {
+      onError(null);
+      onNotice(null);
+
+      const nextDiffMap: Record<string, NodeDiffInfo> = {};
+      const nextNodes: MethodFlowNode[] = [];
+      for (const item of result.nodes) {
+        if (!nextNodes.some((n) => n.id === item.method.id)) {
+          nextNodes.push(createFlowNode(item.method, computeRootNodePosition(nextNodes)));
+        }
+        if (item.status === 'ADDED' || item.status === 'MODIFIED' || item.status === 'REMOVED') {
+          nextDiffMap[item.methodId] = {
+            changeKind: item.status,
+            addedLineCount: item.addedLineCount,
+            deletedLineCount: item.deletedLineCount,
+            addedRelativeLines: item.addedRelativeLines,
+            deletedHunks: item.deletedHunks ?? [],
+            showInlineDiff,
+          };
+        }
+      }
+
+      const nextEdges: MethodFlowEdge[] = [];
+      for (const dto of result.edges) {
+        const edge = buildEdge(dto.sourceMethodId, dto.relativeLine, dto.targetMethodId, {
+          isAsyncEvent: Boolean(dto.isAsyncEvent),
+          isCrossService: Boolean(dto.isCrossService),
+          isAsyncBoundary: Boolean(dto.isAsyncBoundary),
+          diffStatus: dto.status === 'ADDED' || dto.status === 'REMOVED' ? dto.status : undefined,
+        });
+        if (!nextEdges.some((e) => e.id === edge.id)) {
+          nextEdges.push(edge);
+        }
+      }
+
+      const laidOut = autoLayoutGraph(nextNodes, nextEdges);
+      pushHistory();
+      setNodes(laidOut);
+      setEdges(nextEdges);
+      setNoteNodes([]);
+      setCollapsedNodeIds(new Set());
+      onActiveFlowCleared();
+      setTraceInfoByNodeId({});
+      setActiveTraceSummary(null);
+      setDiffInfoByNodeId(nextDiffMap);
+      setActiveDiffSummary({
+        mode: 'time-machine',
+        baseRef: result.baseRef,
+        targetRef: result.targetRef,
+        currentBranch: result.targetRef,
+        changedMethodCount:
+          result.addedNodeCount + result.removedNodeCount + result.modifiedNodeCount,
+        changedFileCount: result.nodes.length,
+        addedNodeCount: result.addedNodeCount,
+        removedNodeCount: result.removedNodeCount,
+        modifiedNodeCount: result.modifiedNodeCount,
+        showInlineDiff,
+      });
+      setFitViewNonce((n) => n + 1);
+      pulseNodeHighlight(result.rootMethodId);
+    },
+    [createFlowNode, onActiveFlowCleared, onError, onNotice, pulseNodeHighlight, pushHistory],
+  );
+
   const handleApplyTelemetry = useCallback(
     (
       result: TelemetryTraceResponse,
@@ -1896,6 +1980,8 @@ export function useCanvasGraph({
     handleFocusOpenNode,
     handleApplyPaths,
     handleApplyGitDiff,
+    handleApplyFlowTimeMachine,
+    handleToggleInlineDiff,
     handleClearGitDiff,
     handleApplyTelemetry,
     handleClearTelemetry,

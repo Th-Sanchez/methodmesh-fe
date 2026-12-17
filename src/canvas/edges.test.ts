@@ -56,6 +56,15 @@ describe('canvas/edges', () => {
     expect(asyncBoundaryEdge.style?.strokeDasharray).toBe('6 4');
     expect(asyncBoundaryEdge.label).toBe('ASYNC');
     expect(asyncBoundaryEdge.data?.isAsyncBoundary).toBe(true);
+
+    const addedFlowEdge = buildEdge('A', 12, 'G', { diffStatus: 'ADDED' });
+    expect(addedFlowEdge.style?.stroke).toBe('#46A758');
+    expect(addedFlowEdge.label).toBe('NEW');
+
+    const removedFlowEdge = buildEdge('A', 13, 'H', { diffStatus: 'REMOVED' });
+    expect(removedFlowEdge.style?.stroke).toBe('#E5484D');
+    expect(removedFlowEdge.style?.strokeDasharray).toBe('5 4');
+    expect(removedFlowEdge.label).toBe('DEL');
   });
 
   it('matches caller outgoing calls by direct target or resolved implementation and falls back to line 1', () => {

@@ -313,17 +313,23 @@ export function MethodNodeHeader({
               title={
                 diffInfo.changeKind === 'ADDED'
                   ? `Método adicionado (+${diffInfo.addedLineCount} linhas)`
-                  : `Método modificado (+${diffInfo.addedLineCount} / -${diffInfo.deletedLineCount})`
+                  : diffInfo.changeKind === 'REMOVED'
+                    ? `Método removido na ref comparada (-${diffInfo.deletedLineCount} linhas · somente leitura)`
+                    : `Método modificado (+${diffInfo.addedLineCount} / -${diffInfo.deletedLineCount})`
               }
               className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-medium tabular-nums ${
                 diffInfo.changeKind === 'ADDED'
                   ? 'border-[#46A758]/40 bg-[#46A758]/15 text-[#7AD08A]'
-                  : 'border-[#E5A93B]/40 bg-[#E5A93B]/15 text-[#EBC275]'
+                  : diffInfo.changeKind === 'REMOVED'
+                    ? 'border-[#E5484D]/45 bg-[#E5484D]/15 text-[#F2B8B5]'
+                    : 'border-[#E5A93B]/40 bg-[#E5A93B]/15 text-[#EBC275]'
               }`}
             >
               {diffInfo.changeKind === 'ADDED'
                 ? `ADDED +${diffInfo.addedLineCount}`
-                : `MOD +${diffInfo.addedLineCount} -${diffInfo.deletedLineCount}`}
+                : diffInfo.changeKind === 'REMOVED'
+                  ? `REMOVED -${diffInfo.deletedLineCount}`
+                  : `MOD +${diffInfo.addedLineCount} -${diffInfo.deletedLineCount}`}
             </span>
           )}
           {telemetryInfo && telemetryTone && (

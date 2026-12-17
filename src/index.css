@@ -112,6 +112,24 @@ html[data-theme="light"] .react-flow__edge-text[fill="#8A8F98"] {
   fill: #475569 !important;
 }
 
+html[data-theme="light"] .react-flow__edge-textbg[fill="#0D1F12"] {
+  fill: #ecfdf5 !important;
+  stroke: rgba(21, 128, 61, 0.35) !important;
+}
+
+html[data-theme="light"] .react-flow__edge-text[fill="#7AD08A"] {
+  fill: #15803d !important;
+}
+
+html[data-theme="light"] .react-flow__edge-textbg[fill="#261113"] {
+  fill: #fef2f2 !important;
+  stroke: rgba(185, 28, 28, 0.35) !important;
+}
+
+html[data-theme="light"] .react-flow__edge-text[fill="#F2B8B5"] {
+  fill: #b91c1c !important;
+}
+
 html[data-theme="light"] .react-flow__edge-path[stroke="#3A3D45"] {
   stroke: #94a3b8 !important;
 }

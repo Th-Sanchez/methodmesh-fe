@@ -547,6 +547,7 @@ export function App() {
         onDismissNotice={() => setBannerNotice(null)}
         onClearTraceHighlight={canvas.handleClearTraceHighlight}
         onClearGitDiff={canvas.handleClearGitDiff}
+        onToggleInlineDiff={canvas.handleToggleInlineDiff}
         onClearDataFlow={canvas.handleClearDataFlow}
         onClearImpact={canvas.handleClearImpact}
         onClearSpotlight={canvas.handleClearSpotlight}
@@ -702,8 +703,11 @@ export function App() {
           <GitDiffModal
             isOpen={isGitDiffOpen}
             hasExistingNodes={canvas.decoratedNodes.length > 0}
+            entryPoints={workspace.entryPoints}
+            openNodes={canvas.decoratedNodes}
             onClose={() => setIsGitDiffOpen(false)}
             onApplyDiff={canvas.handleApplyGitDiff}
+            onApplyFlowTimeMachine={canvas.handleApplyFlowTimeMachine}
           />
         )}
 
