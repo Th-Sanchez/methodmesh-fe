@@ -12,6 +12,7 @@ import type {
   HealthResponse,
   IdeOpenResponse,
   InitConfigResponse,
+  LiveTraceFetchRequest,
   MethodDetailResponse,
   MethodExpandResponse,
   MethodImpactResponse,
@@ -25,6 +26,7 @@ import type {
   RepoFlowSummaryDto,
   SaveProjectConfigResponse,
   StacktraceResolveResponse,
+  TelemetryProvidersStatusResponse,
   TelemetryTraceResponse,
   TypeDetailResponse,
 } from '../types/api';
@@ -447,5 +449,57 @@ export async function analyzeTelemetryTrace(rawJson: string): Promise<TelemetryT
   return requestJson<TelemetryTraceResponse>('/api/project/telemetry/trace', {
     method: 'POST',
     body: JSON.stringify({ rawJson }),
+  });
+}
+
+export async function getTelemetryProviders(): Promise<TelemetryProvidersStatusResponse> {
+  if (demoModeEnabled) {
+    return {
+      providers: [
+        {
+          id: 'jaeger',
+          label: 'Jaeger Query API',
+          envConfigured: false,
+          defaultBaseUrl: '',
+          requiresApiKey: false,
+          requiresAppKey: false,
+          supportsOrgId: false,
+          notes: 'Modo demo offline: cole JSON ou simule trace.',
+        },
+        {
+          id: 'tempo',
+          label: 'Grafana Tempo',
+          envConfigured: false,
+          defaultBaseUrl: '',
+          requiresApiKey: false,
+          requiresAppKey: false,
+          supportsOrgId: true,
+          notes: 'Modo demo offline.',
+        },
+        {
+          id: 'datadog',
+          label: 'Datadog APM',
+          envConfigured: false,
+          defaultBaseUrl: 'https://api.datadoghq.com',
+          requiresApiKey: true,
+          requiresAppKey: true,
+          supportsOrgId: false,
+          notes: 'Modo demo offline.',
+        },
+      ],
+    };
+  }
+  return requestJson<TelemetryProvidersStatusResponse>('/api/project/telemetry/providers');
+}
+
+export async function fetchLiveTelemetryTrace(
+  request: LiveTraceFetchRequest,
+): Promise<TelemetryTraceResponse> {
+  if (demoModeEnabled) {
+    return (await loadDemoRuntime()).analyzeDemoTelemetryTrace();
+  }
+  return requestJson<TelemetryTraceResponse>('/api/project/telemetry/live', {
+    method: 'POST',
+    body: JSON.stringify(request),
   });
 }

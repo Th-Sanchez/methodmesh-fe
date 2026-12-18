@@ -512,6 +512,33 @@ export interface TelemetryTraceResponse {
   edges: ExpandedEdgeDto[];
 }
 
+export type TelemetryProviderId = 'jaeger' | 'tempo' | 'datadog';
+
+export interface TelemetryProviderInfoDto {
+  id: TelemetryProviderId;
+  label: string;
+  envConfigured: boolean;
+  defaultBaseUrl: string;
+  requiresApiKey: boolean;
+  requiresAppKey: boolean;
+  supportsOrgId: boolean;
+  notes: string;
+}
+
+export interface TelemetryProvidersStatusResponse {
+  providers: TelemetryProviderInfoDto[];
+}
+
+export interface LiveTraceFetchRequest {
+  provider: TelemetryProviderId;
+  traceId: string;
+  baseUrl?: string;
+  authToken?: string;
+  orgId?: string;
+  apiKey?: string;
+  appKey?: string;
+}
+
 export type ArchitectureGroupBy = 'service' | 'module' | 'package';
 
 export type ArchitectureBridgeKind =
